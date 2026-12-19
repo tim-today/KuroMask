@@ -533,7 +533,8 @@
         px.enabled && px.protocol !== "direct"
           ? `${(px.protocol || "").toUpperCase()} · ${pf.last_exit_ip || px.host || "—"}`
           : `${t("direct")} · ${pf.last_exit_ip || t("not_checked")}`;
-      const geoText = pf.last_country ? `${pf.last_country}${pf.last_city ? ", " + pf.last_city : ""}` : t("not_checked");
+      const cc = pf.last_country_code || pf.last_country || "";
+      const geoText = cc ? `${cc}${pf.last_city ? ", " + pf.last_city : ""}` : t("not_checked");
       const bridgeText = px.enabled && px.protocol !== "direct" ? ` (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"})` : "";
 
       const card = document.createElement("article");
@@ -662,8 +663,9 @@
       px.enabled && px.protocol !== "direct"
         ? `${(px.protocol || "").toUpperCase()} ${px.host}:${px.port} (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"}, RemoteDNS:${px.remote_dns ? "ON" : "OFF"})`
         : t("direct");
+    const exitCc = pf.last_country_code || pf.last_country || "";
     $("insp-exit").textContent = pf.last_exit_ip
-      ? `${pf.last_exit_ip} (${pf.last_country || ""}${pf.last_city ? ", " + pf.last_city : ""})`
+      ? `${pf.last_exit_ip} (${exitCc}${pf.last_city ? ", " + pf.last_city : ""})`
       : t("not_checked");
     $("insp-tz").textContent = `${lt.intl_locale || ""} · [${(lt.languages || []).join(", ")}] · ${lt.timezone || ""} (${lt.timezone_enforcement || ""})`;
     $("insp-net-rtc").textContent = `WebRTC=${rtc.ip_handling_policy || ""} · SpoofIP=${rtc.spoofed_public_ip || "auto"} · Geo=${geo.mode || ""} (${geo.latitude || 0}, ${geo.longitude || 0}, ±${geo.accuracy || 50}m)`;
@@ -736,7 +738,7 @@
     try {
       const res = await api(`/api/v1/profiles/${encodeURIComponent(p.profile_id)}/preflight`, { method: "POST" });
       const pf = res.preflight || {};
-      toast(`${p.name}: ${pf.exit_ip || "—"} (${pf.country || ""}) · ${pf.timezone || ""} (${pf.latency_ms || 0}ms)`, false);
+      toast(`${p.name}: ${pf.exit_ip || "—"} (${pf.country_code || pf.country || ""}) · ${pf.timezone || ""} (${pf.latency_ms || 0}ms)`, false);
       await refreshData(true);
     } catch (e) {
       toast(e.message, true);

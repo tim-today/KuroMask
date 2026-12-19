@@ -464,7 +464,7 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
     let chromium = st.rt_mgr.resolve_chromium_path();
     Json(json!({
         "status": "ok",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "os": st.adapter.os_name(),
         "arch": st.adapter.arch_name(),
         "listen_addr": cfg.listen_addr,

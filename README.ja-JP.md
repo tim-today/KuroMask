@@ -28,11 +28,12 @@
 ## 主な機能
 
 - **ネイティブデスクトップアプリ（macOS `.app` / Windows `.exe` / Linux）+ システムトレイ**
-  - モダンなオブシディアン・ダーク UI（Rust `eframe` / `egui`）に KPI ダッシュボード、クイック切替サイドバー、起動中ワークスペースドック、OS ネイティブトレイアイコン（ウィンドウ表示 / 全停止 / 終了）を搭載。
+  - Rust ネイティブ WebView（`tao` + `wry`）による **100% オフライン内蔵 Stitch 3カラム Master-Detail ワークスペース**。KPI テレメトリバー、クイック切替サイドバー、起動中セッションドック、右側 **`392px` プロファイル指紋インスペクター**（`Fingerprint` / `Network` / `Tools`）、および OS ネイティブシステムトレイを搭載。
   - デフォルト言語は **English (`en-US`)**、右上の切替メニューから **日本語 (`ja-JP`)**・**简体中文 (`zh-CN`)** へリアルタイム切替可能。
-- **全次元指紋の可視化と 6 タブ詳細エディタ**
-  - OS/UA/Client Hints、解像度・利用可能領域・初期ウィンドウ・DPR、CPU/メモリ、デフォルト言語・`Accept-Language`・タイムゾーン、WebGL/WebGPU、Canvas/Audio/Fonts をカード表示＆展開検査可能。
-  - 新規作成・編集ともに 6 タブエディタから `preset_pool` / `BrowserForge` / `fpgen` で生成した全属性を展開し細かく調整できます。
+- **全次元指紋インスペクター・6 タブ詳細エディタ・正確なロケール起動**
+  - カードをクリックするだけで右側のインスペクターに OS/UA/Client Hints、解像度・利用可能領域・DPR、GPU、Seed、WebGPU/Canvas/Audio、Fonts/Host CJK、プロキシ経路を即時表示。
+  - 新規作成・編集ともに 6 タブエディタから `preset_pool` / `BrowserForge` / `fpgen` で生成した全属性を微調整可能。macOS の `-AppleLanguages` および Chromium `Preferences` 同期により `ja-JP` 等のブラウザ表示言語も確実に反映されます。
+  - 設定画面には Chromium 自動検出・ダウンロード案内リンクを、L2 自動化画面には `Patchright` / `nodriver` / `Zendriver` / `CDP` の公式リファレンスを内蔵。
 - **ゼロ MITM 透明認証プロキシブリッジ & 出口 IP 事前検証**
   - `127.0.0.1` の非同期プロキシブリッジが認証付き **HTTP / HTTPS / SOCKS5（リモート DNS）** を透過中継。TLS 復号（MITM）を一切行わず Chromium ネイティブ BoringSSL TLS（JA3/JA4）と HTTP/2 指紋をそのまま保持します。
   - 起動前の出口 IP 検証で IANA タイムゾーン（Windows は `--timezone` ICU パッチ対応）、言語、位置情報、WebRTC 出口 IP を自動整合。

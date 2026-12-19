@@ -1,6 +1,6 @@
 [package]
 name = "kuromask"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "KuroMask - Cross-platform multi-fingerprint, multi-profile isolated browser workspace manager with native GUI and i18n"
 

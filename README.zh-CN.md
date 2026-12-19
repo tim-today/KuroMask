@@ -32,12 +32,14 @@
 ## 核心特性
 
 - **原生桌面应用交付（macOS `.app` / Windows `.exe` / Linux）+ 系统托盘**
-  - 采用 Linear / Arc 风格黑曜石极简桌面界面（Rust `eframe` / `egui`），配备 **KPI 仪表摘要条**、**左侧快速切换导航**、**运行态实时停靠栏**以及**原生系统托盘/菜单栏图标**（快速唤起窗口、停止全部环境、优雅退出）。
-  - macOS 打包为双击直启的 `KuroMask.app` / `.dmg`，Windows 打包为无黑框终端的原生 GUI `KuroMask.exe`。
-  - 默认启动为 **English (`en-US`)**，右上角一键实时切换 **简体中文 (`zh-CN`)** 与 **日本語 (`ja-JP`)**，自动加载宿主机系统 CJK 字体。
-- **全维度指纹可视化呈现与 6 标签页精细编辑**
-  - 环境卡片直接呈现系统版本、CPU/内存/触控点、屏幕分辨率/可用区/初始窗口/DPR、浏览器默认语言/`navigator.languages`、IANA 时区、WebGL 显卡、Canvas/Audio/Fonts 摘要，并支持一键**展开完整指纹明细**。
-  - 新建与编辑环境共用 **6 标签页完整编辑器**（基础与代理 / 系统·UA·Client Hints / 硬件与分辨率 / 图形·音频·字体 / 语言·时区·地理·WebRTC / 完整 JSON），支持随时通过 `preset_pool`、`BrowserForge`、`fpgen` 生成并带出全部属性自由微调。
+  - 基于 Rust 原生桌面 WebView（`tao` + `wry`）与 **100% 离线内嵌 Stitch 三栏 Master-Detail 暗黑工作台**（零外部 CDN，国内离线秒开），内置 **4 格 KPI 仪表条**、**左侧快速切换与运行态会话栏**、可扫描环境卡片列表、右侧 **`392px` 环境指纹检视器**（`指纹向量` / `网络路由` / `诊断工具`）以及**原生系统托盘/菜单栏图标**。
+  - macOS 打包为双击直启的 `KuroMask.app` / `.dmg`（单二进制约 7.7MB），Windows 打包为无黑框终端的原生 GUI `KuroMask.exe`。
+  - 默认启动为 **English (`en-US`)**，右上角一键实时切换 **简体中文 (`zh-CN`)** 与 **日本語 (`ja-JP`)**。
+- **全维度指纹检视器、6 标签页精细编辑与多语言真实生效**
+  - 点击任意环境卡片即可在右侧检视器实时查看完整指纹向量（运行时、屏幕/可用区/初始窗口/DPR、GPU 渲染器、Client Hints、确定性 Seed、User-Agent、WebGPU/Canvas/Audio、字体与宿主机 CJK、Accept-Language/Geo/WebRTC 与出口代理路由）。
+  - 新建与编辑环境共用 **6 标签页完整编辑器**（基础与代理 / 系统与 UA / 硬件与屏幕 / 图形·音频·字体 / 语言·地理·WebRTC / 原始 JSON），支持随时通过 `preset_pool`、`BrowserForge`、`fpgen` 生成并带出全部属性自由微调。
+  - **浏览器默认语言精准生效**：启动前同步写入 Chromium `Preferences` 语言配置并在 macOS 注入 `-AppleLanguages`，确保设置 `ja-JP` / `en-US` / `zh-CN` 后浏览器界面与网页语言严格对齐。
+  - **开箱内置指引**：设置面板支持原生文件浏览、自动探测 Chromium 并附官方文档与下载链接；L2 自动化面板内置 `Patchright` / `nodriver` / `Zendriver` / `CDP` 参考文档与本地 API 调用示例。
 - **真实指纹双引擎 + `R01`~`R16` 一致性自检守卫**
   - 内置真实设备采集预设池，并支持通过子进程或本地回环 HTTP API 对接 **`BrowserForge` / `fpgen`**。
   - 每个环境绑定全局唯一的确定性 `fingerprint_seed`，克隆自动重算 Seed 并隔离独立 `--user-data-dir`。
@@ -75,9 +77,9 @@ cargo test
 cargo build --release
 
 # macOS 本地打包为双击可启动的 KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.0.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
 
-# 可选：无头模式仅运行本地 L1 API
+# 可选：无头模式运行本地 L1 API 与内嵌 Studio Web UI
 ./target/release/kuromask --headless
 ```
 

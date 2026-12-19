@@ -45,13 +45,16 @@ It is purpose-built for **strict browser isolation, high-fidelity anti-associati
 
 ### Key Highlights
 
-- **Native Cross-Platform Desktop GUI & System Tray**
-  - Sleek obsidian cyber-minimalist desktop UI (`eframe` / `egui`) with **KPI overview strip**, **Quick-Switch sidebar**, live **Running Workspaces dock**, and **native OS system tray / menu bar** (`Show KuroMask`, `Stop All Profiles`, `Quit`).
-  - Launches directly as a real desktop app (`KuroMask.app` on macOS, zero-console `KuroMask.exe` on Windows).
-  - **Built-in Multi-Language UI**: defaults to **English (`en-US`)**, with instant live switching to **简体中文 (`zh-CN`)** and **日本語 (`ja-JP`)** + automatic host CJK font loading.
-- **Full-Spectrum Fingerprint Transparency & 6-Tab Visual Editor**
-  - Every profile card displays rich device attributes (OS/version/arch, browser version, CPU/RAM/touch points, screen resolution/avail/window/DPR/color depth, browser locale/`Accept-Language`/`navigator.languages`, IANA timezone, WebGL GPU, Canvas/Audio/Fonts summary) with a one-click **Expand Full Fingerprint** inspector.
-  - Unified **6-Tab Fingerprint Editor** (`General & Proxy`, `OS / UA / CH`, `Hardware & Screen`, `Graphics / Audio / Fonts`, `Locale / Geo / WebRTC`, `Raw JSON`) lets you generate from any engine and fine-tune every single field before creating or saving.
+- **Native Cross-Platform Desktop Studio UI & System Tray (`tao` + `wry` + `tray-icon`)**
+  - **3-Column Master-Detail Stitch Studio Workspace** rendered inside a lightweight native OS WebView (`WKWebView` on macOS, `WebView2` on Windows, `WebKitGTK` on Linux) with **100% offline embedded assets** (zero external CDNs).
+  - Features a **4-card KPI telemetry strip**, **Quick-Switch & Groups navigation rail**, live **Running Sessions dock**, scannable profile cards, a dedicated **`392px` Profile & Fingerprint Inspector** (`Fingerprint` / `Network` / `Tools` tabs + pinned `Audit` / `IP Preflight` / `Delete` footer), and **native OS system tray / menu bar** (`Show KuroMask`, `Stop All Profiles`, `Quit`).
+  - Launches directly as a real desktop app (`KuroMask.app` on macOS, zero-console `KuroMask.exe` on Windows, ~7.7 MB single binary).
+  - **Built-in Multi-Language UI**: defaults to **English (`en-US`)**, with instant live switching to **简体中文 (`zh-CN`)** and **日本語 (`ja-JP`)**.
+- **Full-Spectrum Fingerprint Transparency, Inspector & 6-Tab Visual Editor**
+  - Clicking any profile card immediately loads its full fingerprint vector in the right-hand **Profile Inspector** (Runtime, Screen/Avail/Window/DPR, WebGL GPU, Client Hints, deterministic Seed/Scope, User-Agent, WebGPU/Canvas/Audio, Fonts & Host CJK, Accept-Language/Geo/WebRTC, Proxy Route & Verified Exit IP).
+  - Unified **6-Tab Fingerprint Editor** (`General & Proxy`, `OS & UA`, `Hardware & Screen`, `Graphics / Audio / Fonts`, `Locale / Geo / WebRTC`, `Raw JSON`) lets you generate from any engine, regenerate deterministic seeds, and fine-tune every single field before creating or saving.
+  - **Reliable Browser Locale Launch**: synchronizes `-AppleLanguages` + `LANG`/`LC_ALL` on macOS and `<user-data-dir>/Default/Preferences` (`intl.accept_languages` / `intl.selected_languages`) across platforms so setting `ja-JP`, `en-US`, or `zh-CN` launches Chromium in the exact target language.
+  - **Built-in Setup & API Guides**: Settings includes native OS file pickers, Chromium auto-detection, and official Chromium download links (`Chrome for Testing`, `Chromium`, `Ungoogled Chromium`); L2 Automation panels include `Patchright`, `nodriver`, `Zendriver`, and `CDP` references alongside loopback REST API examples.
 - **Pluggable Real-Traffic Fingerprint Engine + `R01`~`R16` Consistency Audit**
   - **Preset Pool**: real collected desktop device presets (macOS Apple Silicon / Windows 10/11 NVIDIA & Intel).
   - **Probabilistic Joint Generators**: pluggable subprocess & local loopback HTTP adapter for **`BrowserForge`** and **`fpgen`**.
@@ -74,8 +77,8 @@ It is purpose-built for **strict browser isolation, high-fidelity anti-associati
 
 ```mermaid
 flowchart TB
-    subgraph Desktop["KuroMask Native Desktop App (Rust · eframe/egui + System Tray)"]
-        GUI["Obsidian Studio GUI\nEnglish / 简体中文 / 日本語\nQuick-Switch Sidebar & 6-Tab Fingerprint Editor"]
+    subgraph Desktop["KuroMask Native Desktop App (Rust · tao/wry WebView + System Tray)"]
+        GUI["Stitch 3-Column Studio UI (100% Offline)\nEnglish / 简体中文 / 日本語\nMaster-Detail Inspector & 6-Tab Fingerprint Editor"]
         Tray["Native OS System Tray\nShow / Stop All / Quit"]
         API["Background L1 REST API\n(127.0.0.1:17980 Loopback Only)"]
     end
@@ -129,8 +132,8 @@ Pre-built native desktop releases are automatically built and published on every
 ## Building from Source
 
 ### Prerequisites
-- **Rust** `1.85+` (`cargo` & `rustc`)
-- **Linux only**: `sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev libxdo-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev`
+- **Rust** `1.90+` (`cargo` & `rustc`)
+- **Linux only**: `sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev libxdo-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev`
 - **Optional Python extras** (only if using live `BrowserForge`, `Patchright`, `nodriver`, or `Zendriver`):
   ```bash
   pip install -r providers/python/requirements.txt
@@ -148,9 +151,9 @@ cargo build --release
 ./target/release/kuromask
 
 # Or package a clickable macOS KuroMask.app + DMG locally
-./scripts/package_macos_app.sh target/release/kuromask v1.0.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
 
-# Optional: run headless L1 loopback API only
+# Optional: run headless L1 loopback API + embedded Studio Web UI
 ./target/release/kuromask --headless
 ```
 
