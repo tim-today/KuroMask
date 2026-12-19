@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KuroMask — Multi-Fingerprint Browser Studio</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Utility Bar -->
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-logo">
+          <img src="/assets/app_icon.png" alt="KuroMask" />
+        </div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1 class="brand-name">KuroMask</h1>
+            <span class="pill pill-sm pill-info">v1.0 Studio</span>
+          </div>
+          <div class="brand-sub" data-i18n="app_subtitle">Isolated Multi-Profile Workspaces · Zero-MITM Native TLS · Instant Switching</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="pill pill-local" id="badge-local-api">Local Only · 127.0.0.1:17980</span>
+        <button type="button" class="pill pill-success" id="btn-chromium-status" title="Configure Chromium">
+          <span class="dot dot-success" id="dot-chromium-status"></span>
+          <span id="txt-chromium-status" data-i18n="status_chromium_ok">Chromium Ready</span>
+        </button>
+        <select class="lang-select" id="select-locale" aria-label="Interface Language">
+          <option value="en-US">Language: English</option>
+          <option value="zh-CN">语言: 简体中文</option>
+          <option value="ja-JP">言語: 日本語</option>
+        </select>
+        <button type="button" class="btn btn-secondary" id="btn-open-settings">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="btn_settings">Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Column Master-Detail Desktop Workspace -->
+    <div class="workspace-grid">
+      <!-- Left Navigation Rail -->
+      <aside class="sidebar">
+        <div class="sidebar-sections">
+          <div class="nav-section">
+            <div class="section-label" data-i18n="sidebar_quick_switch">Quick Switch</div>
+            <button type="button" class="nav-item active" id="nav-all">
+              <span class="nav-item-left">
+                <span class="nav-item-label" data-i18n="sidebar_all_profiles">All Profiles</span>
+              </span>
+              <span class="nav-count" id="count-all">0</span>
+            </button>
+            <button type="button" class="nav-item" id="nav-running">
+              <span class="nav-item-left">
+                <span class="dot dot-success"></span>
+                <span class="nav-item-label" data-i18n="sidebar_running_only">Running Only</span>
+              </span>
+              <span class="nav-count" id="count-running">0</span>
+            </button>
+          </div>
+
+          <div class="nav-section">
+            <div class="section-label" data-i18n="sidebar_groups">Groups</div>
+            <div id="sidebar-groups-list"></div>
+          </div>
+
+          <div class="nav-section">
+            <div class="section-label">
+              <span class="dot dot-success"></span>
+              <span id="sidebar-running-title">Running (0)</span>
+            </div>
+            <div class="running-list" id="sidebar-running-list"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="tls-card">
+            <svg class="icon icon-lg text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <div>
+              <div class="tls-card-title" data-i18n="tls_active">Native TLS Active</div>
+              <div class="tls-card-sub" data-i18n="tls_bridge">Zero-MITM Bridge</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Fluid Workspace -->
+      <main class="main-workspace">
+        <!-- 4-Card KPI Strip -->
+        <section class="kpi-grid" aria-label="Workspace telemetry">
+          <div class="kpi-card" style="--kpi-accent: #6960FC;">
+            <span class="kpi-label" data-i18n="kpi_total">Total Profiles</span>
+            <span class="kpi-value" id="kpi-total">0</span>
+          </div>
+          <div class="kpi-card" style="--kpi-accent: #10B981;">
+            <span class="kpi-label" data-i18n="kpi_running">Active Running</span>
+            <span class="kpi-value text-success" id="kpi-running">0</span>
+          </div>
+          <div class="kpi-card" style="--kpi-accent: #38BDF8;">
+            <span class="kpi-label" data-i18n="kpi_proxied">Proxy Protected</span>
+            <span class="kpi-value text-info" id="kpi-proxied">0</span>
+          </div>
+          <div class="kpi-card" style="--kpi-accent: #C4C0FF;">
+            <span class="kpi-label" data-i18n="kpi_manual_pure">Pure Manual Mode</span>
+            <span class="kpi-value text-primary" id="kpi-manual">0</span>
+          </div>
+        </section>
+
+        <!-- Search & Action Toolbar -->
+        <section class="toolbar">
+          <div class="search-group">
+            <div class="search-box">
+              <svg class="icon icon-sm search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" id="input-search" class="search-input" placeholder="Search name / ID / tags / GPU / timezone..." />
+            </div>
+            <button type="button" class="btn-icon" id="btn-refresh" title="Refresh">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+          </div>
+
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-danger" id="btn-stop-all" data-i18n="btn_stop_all">Stop All</button>
+            <button type="button" class="btn btn-secondary" id="btn-import-zip" data-i18n="btn_import_zip">Import ZIP</button>
+            <button type="button" class="btn btn-primary" id="btn-new-profile">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span data-i18n="btn_new_profile">New Profile</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Scannable Profile Cards -->
+        <section class="profile-list" id="profile-list"></section>
+      </main>
+
+      <!-- Right-Hand Profile & Fingerprint Inspector -->
+      <aside class="inspector" id="inspector-pane">
+        <div class="inspector-top">
+          <div style="min-width:0;">
+            <div class="inspector-eyebrow" data-i18n="inspector_header">Profile Inspector</div>
+            <h2 class="inspector-title" id="insp-title">—</h2>
+            <div class="inspector-subtitle text-muted" id="insp-subtitle">—</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="btn-insp-edit">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span data-i18n="btn_edit_short">Edit Full</span>
+          </button>
+        </div>
+
+        <div class="inspector-body" id="inspector-body">
+          <div class="segmented-tabs" role="tablist">
+            <button type="button" class="seg-tab active" data-insp-tab="fingerprint" data-i18n="insp_tab_fp">Fingerprint</button>
+            <button type="button" class="seg-tab" data-insp-tab="network" data-i18n="insp_tab_net">Network</button>
+            <button type="button" class="seg-tab" data-insp-tab="tools" data-i18n="insp_tab_tools">Tools</button>
+          </div>
+
+          <div id="insp-empty" class="empty-state hidden">
+            <div data-i18n="insp_select_hint">Select a profile to inspect its full fingerprint vector and network route.</div>
+          </div>
+
+          <!-- Panel 1: Fingerprint -->
+          <div id="insp-panel-fingerprint" class="insp-panel" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="insp-card">
+              <div class="insp-section-title" data-i18n="insp_hw_display">Hardware &amp; Display</div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_runtime">Runtime</span>
+                <span class="insp-val" id="insp-runtime">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_screen">Screen</span>
+                <span class="insp-val text-info" id="insp-screen">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_gpu">GPU Renderer</span>
+                <span class="insp-val" id="insp-gpu">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_client_hints">Client Hints</span>
+                <span class="insp-val" id="insp-ch">—</span>
+              </div>
+            </div>
+
+            <div class="insp-well">
+              <div class="insp-section-title" data-i18n="insp_fp_vector">Fingerprint Vector</div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_seed_scope">Seed / Scope</span>
+                <span class="insp-val" id="insp-seed">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="label_user_agent">User-Agent</span>
+                <span class="insp-val" id="insp-ua">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key">WebGPU / Canvas / Audio</span>
+                <span class="insp-val" id="insp-webgpu">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_fonts_cjk">Fonts &amp; Host CJK</span>
+                <span class="insp-val" id="insp-fonts">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_lang_geo_rtc">Accept-Language / Geo / RTC</span>
+                <span class="insp-val" id="insp-rtc">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: Network -->
+          <div id="insp-panel-network" class="insp-panel hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="insp-card">
+              <div class="insp-section-title" data-i18n="insp_proxy_route">Proxy Route</div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_upstream">Upstream Endpoint</span>
+                <span class="insp-val" id="insp-proxy">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_verified_exit">Verified Exit IP</span>
+                <span class="insp-val text-success" id="insp-exit">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key" data-i18n="insp_locale_tz">Locale &amp; Timezone</span>
+                <span class="insp-val" id="insp-tz">—</span>
+              </div>
+              <div class="insp-field">
+                <span class="insp-key">WebRTC &amp; Geolocation</span>
+                <span class="insp-val" id="insp-net-rtc">—</span>
+              </div>
+            </div>
+            <button type="button" class="tool-row-btn" id="btn-net-preflight">
+              <span data-i18n="tool_preflight">Run IP Preflight Check</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            </button>
+          </div>
+
+          <!-- Panel 3: Tools -->
+          <div id="insp-panel-tools" class="insp-panel hidden" style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="tool-row-btn" id="btn-tool-preflight">
+              <span data-i18n="tool_preflight">Run IP Preflight Check</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            </button>
+            <button type="button" class="tool-row-btn" id="btn-tool-audit">
+              <span data-i18n="tool_audit">Audit Fingerprint (R01~R16)</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </button>
+            <button type="button" class="tool-row-btn" id="btn-tool-cookies">
+              <span data-i18n="tool_cookies">Manage Cookies</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01"/><path d="M16 15.5v.01"/><path d="M12 12v.01"/><path d="M11 17v.01"/><path d="M7 14v.01"/></svg>
+            </button>
+            <button type="button" class="tool-row-btn" id="btn-tool-automation">
+              <span data-i18n="tool_automation">L2 Remote Automation</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </button>
+            <button type="button" class="tool-row-btn" id="btn-tool-clone">
+              <span data-i18n="tool_clone">Clone Profile</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button type="button" class="tool-row-btn" id="btn-tool-export">
+              <span data-i18n="tool_export">Export Profile ZIP</span>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <footer class="inspector-footer">
+          <div class="inspector-footer-left">
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-foot-audit">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span data-i18n="btn_audit_short">Audit (R01~R16)</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-foot-preflight" data-i18n="btn_preflight">IP Preflight</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-danger" id="btn-foot-delete" data-i18n="btn_delete">Delete</button>
+        </footer>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Hidden file input fallback for headless browser mode -->
+  <input type="file" id="fallback-zip-input" accept=".zip" class="hidden" />
+
+  <!-- Modal Backdrop -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal-dialog" id="modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-title">Modal</h3>
+        <button type="button" class="btn-icon" id="modal-close" aria-label="Close">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

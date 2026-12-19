@@ -1,0 +1,1788 @@
+(function () {
+  "use strict";
+
+  const I18N = {
+    "en-US": {
+      app_subtitle: "Isolated Multi-Profile Workspaces · Zero-MITM Native TLS · Instant Switching",
+      status_local_only: "Local Only",
+      status_chromium_ok: "Chromium Ready",
+      status_chromium_missing: "Chromium Not Found",
+      btn_settings: "Settings",
+      sidebar_quick_switch: "Quick Switch",
+      sidebar_all_profiles: "All Profiles",
+      sidebar_running_only: "Running Only",
+      sidebar_groups: "Groups",
+      sidebar_running: "Running",
+      tls_active: "Native TLS Active",
+      tls_bridge: "Zero-MITM Bridge",
+      kpi_total: "Total Profiles",
+      kpi_running: "Active Running",
+      kpi_proxied: "Proxy Protected",
+      kpi_manual_pure: "Pure Manual Mode",
+      search_placeholder: "Search name / ID / tags / GPU / timezone...",
+      btn_stop_all: "Stop All",
+      btn_import_zip: "Import ZIP",
+      btn_new_profile: "New Profile",
+      btn_launch: "Launch",
+      btn_stop: "Stop",
+      btn_edit_short: "Edit Full",
+      btn_audit_short: "Audit (R01~R16)",
+      btn_preflight: "IP Preflight",
+      btn_delete: "Delete",
+      btn_save: "Save & Validate",
+      btn_create: "Create & Save",
+      btn_cancel: "Cancel",
+      btn_close: "Close",
+      btn_execute: "Execute",
+      btn_generate: "Generate & Populate",
+      btn_regen_seed: "Regen Seed",
+      btn_browse: "Browse...",
+      btn_auto_detect: "Auto-Detect",
+      card_env: "Environment",
+      card_net: "Network & Exit IP",
+      card_iso: "Isolation Mode",
+      status_running: "Running",
+      status_stopped: "Stopped",
+      badge_translate_on: "Translator ON",
+      badge_translate_off: "Translator OFF",
+      badge_manual: "Pure Manual (No CDP)",
+      commonness: "Commonness",
+      direct: "Direct",
+      not_checked: "Not checked",
+      inspector_header: "Profile Inspector",
+      insp_tab_fp: "Fingerprint",
+      insp_tab_net: "Network",
+      insp_tab_tools: "Tools",
+      insp_select_hint: "Select a profile to inspect its full fingerprint vector and network route.",
+      insp_hw_display: "Hardware & Display",
+      insp_runtime: "Runtime",
+      insp_screen: "Screen",
+      insp_gpu: "GPU Renderer",
+      insp_client_hints: "Client Hints",
+      insp_fp_vector: "Fingerprint Vector",
+      insp_seed_scope: "Seed / Scope",
+      insp_fonts_cjk: "Fonts & Host CJK",
+      insp_lang_geo_rtc: "Accept-Language / Geo / RTC",
+      insp_proxy_route: "Proxy Route",
+      insp_upstream: "Upstream Endpoint",
+      insp_verified_exit: "Verified Exit IP",
+      insp_locale_tz: "Locale & Timezone",
+      tool_preflight: "Run IP Preflight Check",
+      tool_audit: "Audit Fingerprint (R01~R16)",
+      tool_cookies: "Manage Cookies",
+      tool_automation: "L2 Remote Automation",
+      tool_clone: "Clone Profile",
+      tool_export: "Export Profile ZIP",
+      empty_profiles: "No browser profiles yet. Click \"New Profile\" to create an isolated workspace.",
+      modal_create_title: "Create Isolated Profile (Full Fingerprint)",
+      modal_edit_title: "Edit Full Fingerprint Profile",
+      modal_settings_title: "KuroMask Settings",
+      modal_audit_title: "Anti-Association Consistency Audit (R01~R16)",
+      modal_cookies_title: "Cookies Manager",
+      modal_auto_title: "L2 Remote Automation Runner",
+      modal_delete_title: "Confirm Delete Profile",
+      modal_delete_msg: "Delete this profile and its entire isolated user-data-dir? This action cannot be undone.",
+      tab_general: "General & Proxy",
+      tab_os: "OS & UA",
+      tab_hw: "Hardware & Screen",
+      tab_gfx: "Graphics / Audio / Fonts",
+      tab_locale: "Locale / Geo / WebRTC",
+      tab_json: "Raw JSON",
+      label_user_agent: "User-Agent",
+      val_passed: "All R01~R16 consistency checks passed.",
+      val_blocked: "Blocked by anti-association rules. Fix BLOCK items before launching.",
+      val_clean: "No warnings or errors detected.",
+      chromium_guide_title: "Chromium Download & Setup Guide",
+      chromium_guide_desc: "KuroMask requires a local Chromium / Chrome binary. Recommended installs:",
+      auto_guide_title: "Remote Automation & L1/L2 API Reference (127.0.0.1 only)",
+    },
+    "zh-CN": {
+      app_subtitle: "多 Profile 强隔离 · 零 MITM 原生指纹 · 一键快速切换",
+      status_local_only: "纯本地模式",
+      status_chromium_ok: "Chromium 就绪",
+      status_chromium_missing: "未探测到 Chromium",
+      btn_settings: "设置",
+      sidebar_quick_switch: "快速切换",
+      sidebar_all_profiles: "全部环境",
+      sidebar_running_only: "仅看运行中",
+      sidebar_groups: "分组导航",
+      sidebar_running: "运行中",
+      tls_active: "原生 TLS 已保护",
+      tls_bridge: "零 MITM 本地桥接",
+      kpi_total: "环境总数",
+      kpi_running: "运行中实例",
+      kpi_proxied: "已配代理环境",
+      kpi_manual_pure: "纯净手工模式",
+      search_placeholder: "搜索环境名 / ID / 标签 / 显卡 / 时区...",
+      btn_stop_all: "全部停止",
+      btn_import_zip: "导入 ZIP",
+      btn_new_profile: "新建环境",
+      btn_launch: "启动",
+      btn_stop: "停止",
+      btn_edit_short: "编辑全部指纹",
+      btn_audit_short: "自检 (R01~R16)",
+      btn_preflight: "预检 IP",
+      btn_delete: "删除",
+      btn_save: "保存并校验",
+      btn_create: "创建并保存",
+      btn_cancel: "取消",
+      btn_close: "关闭",
+      btn_execute: "执行任务",
+      btn_generate: "随机生成指纹并带出",
+      btn_regen_seed: "重算 Seed",
+      btn_browse: "浏览...",
+      btn_auto_detect: "自动探测",
+      card_env: "运行环境",
+      card_net: "网络与出口 IP",
+      card_iso: "隔离模式",
+      status_running: "运行中",
+      status_stopped: "已停止",
+      badge_translate_on: "内置翻译 ON",
+      badge_translate_off: "内置翻译 OFF",
+      badge_manual: "纯净手工（无调试口）",
+      commonness: "常见度",
+      direct: "直连 (Direct)",
+      not_checked: "未预检",
+      inspector_header: "环境指纹检视器",
+      insp_tab_fp: "指纹向量",
+      insp_tab_net: "网络路由",
+      insp_tab_tools: "诊断工具",
+      insp_select_hint: "点击左侧任意环境卡片，在此检视完整指纹参数与网络路由。",
+      insp_hw_display: "硬件与显示",
+      insp_runtime: "运行时",
+      insp_screen: "屏幕分辨率",
+      insp_gpu: "GPU 渲染器",
+      insp_client_hints: "Client Hints",
+      insp_fp_vector: "完整指纹向量",
+      insp_seed_scope: "确定性 Seed / 隔离域",
+      insp_fonts_cjk: "字体与宿主机 CJK",
+      insp_lang_geo_rtc: "语言 / 地理 / WebRTC",
+      insp_proxy_route: "代理出口路由",
+      insp_upstream: "上游代理节点",
+      insp_verified_exit: "已校验出口 IP",
+      insp_locale_tz: "默认语言与时区",
+      tool_preflight: "运行出口 IP 预检与时区对齐",
+      tool_audit: "防关联一致性自检 (R01~R16)",
+      tool_cookies: "管理 Cookies (JSON / Netscape)",
+      tool_automation: "L2 远程自动化执行器",
+      tool_clone: "克隆环境（重算 Seed）",
+      tool_export: "导出环境备份 ZIP",
+      empty_profiles: "当前暂无浏览器环境，请点击右上角「新建环境」创建强隔离指纹工作区。",
+      modal_create_title: "新建隔离环境（完整指纹配置）",
+      modal_edit_title: "编辑全部指纹属性",
+      modal_settings_title: "KuroMask 全局设置",
+      modal_audit_title: "防关联一致性自检报告 (R01~R16)",
+      modal_cookies_title: "Cookies 导入导出管理",
+      modal_auto_title: "L2 远程自动化执行器",
+      modal_delete_title: "确认删除环境",
+      modal_delete_msg: "确定彻底删除该环境及其独立 user-data-dir 目录吗？此操作不可撤销。",
+      tab_general: "基础与代理",
+      tab_os: "系统与 UA",
+      tab_hw: "硬件与屏幕",
+      tab_gfx: "图形 / 音频 / 字体",
+      tab_locale: "语言 / 地理 / WebRTC",
+      tab_json: "原始 JSON",
+      label_user_agent: "User-Agent",
+      val_passed: "全部 R01~R16 防关联一致性校验通过。",
+      val_blocked: "存在防关联阻断项，请先修复 BLOCK 规则后再启动。",
+      val_clean: "未发现告警或阻断项。",
+      chromium_guide_title: "Chromium 下载与安装说明",
+      chromium_guide_desc: "KuroMask 需要本地 Chromium / Chrome 内核，推荐安装方式：",
+      auto_guide_title: "远程自动化与 L1/L2 本地 API 参考（仅限 127.0.0.1）",
+    },
+    "ja-JP": {
+      app_subtitle: "独立マルチプロファイル · Zero-MITM ネイティブ TLS · 即時切替",
+      status_local_only: "ローカル専用",
+      status_chromium_ok: "Chromium 準備完了",
+      status_chromium_missing: "Chromium 未検出",
+      btn_settings: "設定",
+      sidebar_quick_switch: "クイック切替",
+      sidebar_all_profiles: "すべて",
+      sidebar_running_only: "起動中のみ",
+      sidebar_groups: "グループ",
+      sidebar_running: "起動中",
+      tls_active: "ネイティブ TLS 保護中",
+      tls_bridge: "Zero-MITM ブリッジ",
+      kpi_total: "総プロファイル数",
+      kpi_running: "起動中セッション",
+      kpi_proxied: "プロキシ保護済み",
+      kpi_manual_pure: "純手動モード",
+      search_placeholder: "名前 / ID / タグ / GPU / タイムゾーンを検索...",
+      btn_stop_all: "すべて停止",
+      btn_import_zip: "ZIP インポート",
+      btn_new_profile: "新規作成",
+      btn_launch: "起動",
+      btn_stop: "停止",
+      btn_edit_short: "詳細編集",
+      btn_audit_short: "整合性チェック",
+      btn_preflight: "IP 事前確認",
+      btn_delete: "削除",
+      btn_save: "保存して検証",
+      btn_create: "作成して保存",
+      btn_cancel: "キャンセル",
+      btn_close: "閉じる",
+      btn_execute: "実行",
+      btn_generate: "指紋を生成して反映",
+      btn_regen_seed: "Seed 再生成",
+      btn_browse: "参照...",
+      btn_auto_detect: "自動検出",
+      card_env: "実行環境",
+      card_net: "ネットワーク / 出口 IP",
+      card_iso: "分離モード",
+      status_running: "起動中",
+      status_stopped: "停止",
+      badge_translate_on: "内蔵翻訳 ON",
+      badge_translate_off: "内蔵翻訳 OFF",
+      badge_manual: "純手動 (CDP なし)",
+      commonness: "一般度",
+      direct: "直接接続 (Direct)",
+      not_checked: "未検証",
+      inspector_header: "プロファイル検査",
+      insp_tab_fp: "フィンガープリント",
+      insp_tab_net: "ネットワーク",
+      insp_tab_tools: "ツール",
+      insp_select_hint: "プロファイルを選択すると詳細な指紋ベクトルとネットワーク経路が表示されます。",
+      insp_hw_display: "ハードウェアとディスプレイ",
+      insp_runtime: "ランタイム",
+      insp_screen: "画面解像度",
+      insp_gpu: "GPU レンダラー",
+      insp_client_hints: "Client Hints",
+      insp_fp_vector: "フィンガープリントベクトル",
+      insp_seed_scope: "Seed / スコープ",
+      insp_fonts_cjk: "フォント & ホスト CJK",
+      insp_lang_geo_rtc: "言語 / 位置情報 / WebRTC",
+      insp_proxy_route: "プロキシ経路",
+      insp_upstream: "アップストリーム",
+      insp_verified_exit: "検証済み出口 IP",
+      insp_locale_tz: "ロケールとタイムゾーン",
+      tool_preflight: "出口 IP 事前検証を実行",
+      tool_audit: "整合性チェック (R01~R16)",
+      tool_cookies: "Cookie 管理",
+      tool_automation: "L2 リモート自動化",
+      tool_clone: "プロファイル複製",
+      tool_export: "ZIP エクスポート",
+      empty_profiles: "プロファイルがまだありません。「新規作成」から隔離環境を作成してください。",
+      modal_create_title: "新規隔離プロファイル作成",
+      modal_edit_title: "フィンガープリント詳細編集",
+      modal_settings_title: "KuroMask 設定",
+      modal_audit_title: "整合性チェック結果 (R01~R16)",
+      modal_cookies_title: "Cookie マネージャー",
+      modal_auto_title: "L2 リモート自動化ランナー",
+      modal_delete_title: "プロファイル削除の確認",
+      modal_delete_msg: "このプロファイルと独立 user-data-dir を完全に削除しますか？",
+      tab_general: "基本・プロキシ",
+      tab_os: "OS・UA",
+      tab_hw: "ハードウェア・画面",
+      tab_gfx: "GPU・音声・フォント",
+      tab_locale: "言語・位置・WebRTC",
+      tab_json: "JSON 編集",
+      label_user_agent: "User-Agent",
+      val_passed: "すべての R01~R16 整合性チェックに合格しました。",
+      val_blocked: "整合性ルールによりブロックされました。BLOCK 項目を修正してください。",
+      val_clean: "警告やエラーはありません。",
+      chromium_guide_title: "Chromium ダウンロード・導入ガイド",
+      chromium_guide_desc: "KuroMask にはローカルの Chromium / Chrome が必要です：",
+      auto_guide_title: "リモート自動化 & L1/L2 ローカル API (127.0.0.1 専用)",
+    }
+  };
+
+  const state = {
+    locale: "en-US",
+    health: null,
+    settings: null,
+    presets: [],
+    profiles: [], // [{ profile, status }]
+    selectedId: null,
+    filterGroup: null,
+    runningOnly: false,
+    searchQuery: "",
+    inspTab: "fingerprint",
+    editor: null,
+    activeModal: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function t(key) {
+    const dict = I18N[state.locale] || I18N["en-US"];
+    return dict[key] || I18N["en-US"][key] || key;
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function toast(msg, isError) {
+    const container = $("toast-container");
+    const el = document.createElement("div");
+    el.className = "toast " + (isError ? "err" : "ok");
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      setTimeout(() => el.remove(), 200);
+    }, 3800);
+  }
+
+  async function api(url, opts) {
+    const res = await fetch(url, opts);
+    const ct = res.headers.get("content-type") || "";
+    let data = null;
+    if (ct.includes("application/json")) {
+      data = await res.json();
+    } else {
+      data = await res.text();
+    }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || (typeof data === "string" ? data : "Request failed (" + res.status + ")"));
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  async function openExternalUrl(url) {
+    try {
+      await api("/api/v1/open-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function applyStaticI18n() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.getAttribute("data-i18n");
+      el.textContent = t(k);
+    });
+    const search = $("input-search");
+    if (search) search.placeholder = t("search_placeholder");
+    const sel = $("select-locale");
+    if (sel) sel.value = state.locale;
+  }
+
+  function shortGpu(renderer) {
+    if (!renderer) return "—";
+    const idx = renderer.indexOf("Renderer:");
+    if (idx !== -1) {
+      return renderer.slice(idx + 9).split(",")[0].trim();
+    }
+    if (renderer.startsWith("ANGLE (")) {
+      const parts = renderer.slice(7).split(",");
+      if (parts.length >= 2) return parts[1].split("(")[0].trim();
+    }
+    return renderer.slice(0, 44);
+  }
+
+  function getSelectedItem() {
+    if (!state.selectedId) return null;
+    return state.profiles.find((it) => it.profile.profile_id === state.selectedId) || null;
+  }
+
+  function getFilteredItems() {
+    const q = state.searchQuery.trim().toLowerCase();
+    return state.profiles.filter(({ profile: p, status: st }) => {
+      if (state.runningOnly && !st.running) return false;
+      if (state.filterGroup && (p.group || "default") !== state.filterGroup) return false;
+      if (q) {
+        const hay = [
+          p.name,
+          p.profile_id,
+          p.group,
+          (p.tags || []).join(" "),
+          p.notes,
+          p.os_and_ua?.target_os,
+          p.graphics?.webgl?.unmasked_renderer,
+          p.network_and_proxy?.locale_and_timezone?.timezone,
+          p.network_and_proxy?.locale_and_timezone?.intl_locale,
+          p.network_and_proxy?.ip_preflight?.last_exit_ip,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderTopbar() {
+    if (!state.health) return;
+    const h = state.health;
+    $("badge-local-api").textContent = `${t("status_local_only")} · ${h.listen_addr}`;
+    const btn = $("btn-chromium-status");
+    const dot = $("dot-chromium-status");
+    const txt = $("txt-chromium-status");
+    if (h.chromium_detected) {
+      btn.className = "pill pill-success";
+      dot.className = "dot dot-success";
+      txt.textContent = t("status_chromium_ok");
+    } else {
+      btn.className = "pill pill-warning";
+      dot.className = "dot dot-warning";
+      txt.textContent = t("status_chromium_missing");
+    }
+  }
+
+  function renderSidebar() {
+    const total = state.profiles.length;
+    const runningItems = state.profiles.filter((x) => x.status.running);
+    $("count-all").textContent = String(total);
+    $("count-running").textContent = String(runningItems.length);
+    $("sidebar-running-title").textContent = `${t("sidebar_running")} (${runningItems.length})`;
+
+    $("nav-all").classList.toggle("active", !state.runningOnly && !state.filterGroup);
+    $("nav-running").classList.toggle("active", state.runningOnly);
+
+    const groupCounts = new Map();
+    for (const { profile: p } of state.profiles) {
+      const g = p.group || "default";
+      groupCounts.set(g, (groupCounts.get(g) || 0) + 1);
+    }
+    const groupsEl = $("sidebar-groups-list");
+    groupsEl.innerHTML = "";
+    Array.from(groupCounts.keys())
+      .sort()
+      .forEach((g) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nav-item" + (state.filterGroup === g && !state.runningOnly ? " active" : "");
+        btn.innerHTML = `<span class="nav-item-left"><span class="nav-item-label"># ${esc(g)}</span></span><span class="nav-count">${groupCounts.get(g)}</span>`;
+        btn.addEventListener("click", () => {
+          state.runningOnly = false;
+          state.filterGroup = state.filterGroup === g ? null : g;
+          renderAll();
+        });
+        groupsEl.appendChild(btn);
+      });
+
+    const runEl = $("sidebar-running-list");
+    runEl.innerHTML = "";
+    runningItems.forEach(({ profile: p, status: st }) => {
+      const tile = document.createElement("div");
+      tile.className = "running-tile";
+      tile.innerHTML = `
+        <div class="running-tile-info">
+          <div class="running-tile-name"><span class="dot dot-success" style="display:inline-block;margin-right:6px;"></span>${esc(p.name)}</div>
+          <div class="running-tile-pid">PID ${st.pid || 0}</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-danger">${esc(t("btn_stop"))}</button>
+      `;
+      tile.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        state.selectedId = p.profile_id;
+        renderAll();
+      });
+      tile.querySelector("button").addEventListener("click", (e) => {
+        e.stopPropagation();
+        stopProfile(p.profile_id, p.name);
+      });
+      runEl.appendChild(tile);
+    });
+  }
+
+  function renderKpis() {
+    const total = state.profiles.length;
+    const running = state.profiles.filter((x) => x.status.running).length;
+    const proxied = state.profiles.filter(
+      (x) => x.profile.network_and_proxy?.proxy?.enabled && x.profile.network_and_proxy?.proxy?.protocol !== "direct"
+    ).length;
+    const manual = state.profiles.filter((x) => !x.profile.automation?.enabled).length;
+    $("kpi-total").textContent = String(total);
+    $("kpi-running").textContent = String(running);
+    $("kpi-proxied").textContent = String(proxied);
+    $("kpi-manual").textContent = String(manual);
+    $("btn-stop-all").disabled = running === 0;
+  }
+
+  function renderProfileList() {
+    const listEl = $("profile-list");
+    const items = getFilteredItems();
+
+    if (items.length > 0 && (!state.selectedId || !state.profiles.some((x) => x.profile.profile_id === state.selectedId))) {
+      state.selectedId = items[0].profile.profile_id;
+    }
+
+    if (items.length === 0) {
+      listEl.innerHTML = `<div class="empty-state"><div>${esc(t("empty_profiles"))}</div></div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    items.forEach(({ profile: p, status: st }) => {
+      const selected = p.profile_id === state.selectedId;
+      const os = p.os_and_ua || {};
+      const px = p.network_and_proxy?.proxy || {};
+      const pf = p.network_and_proxy?.ip_preflight || {};
+      const trOn = p.extension_preset?.builtin_translate?.enabled;
+      const autoOn = p.automation?.enabled;
+      const commonPct = Math.round((p.fingerprint_source?.commonness_score || 0.9) * 100);
+      const chromeMajor = (os.browser_version || "131").split(".")[0];
+
+      const osTitle = `${os.target_os === "macos" ? "macOS" : os.target_os === "windows" ? "Windows" : "Linux"} ${os.os_version || ""} (${os.arch || ""}/${os.bitness || ""})`;
+      const netLine1 =
+        px.enabled && px.protocol !== "direct"
+          ? `${(px.protocol || "").toUpperCase()} · ${pf.last_exit_ip || px.host || "—"}`
+          : `${t("direct")} · ${pf.last_exit_ip || t("not_checked")}`;
+      const geoText = pf.last_country ? `${pf.last_country}${pf.last_city ? ", " + pf.last_city : ""}` : t("not_checked");
+      const bridgeText = px.enabled && px.protocol !== "direct" ? ` (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"})` : "";
+
+      const card = document.createElement("article");
+      card.className = "profile-card" + (selected ? " selected" : "");
+      card.innerHTML = `
+        <div class="profile-card-header">
+          <div class="profile-card-title-group">
+            <h3 class="profile-card-name">${esc(p.name)}</h3>
+            <span class="pill pill-sm pill-secondary">${esc(p.group || "default")}</span>
+            ${
+              st.running
+                ? `<span class="pill pill-sm pill-success"><span class="dot dot-success"></span>${esc(t("status_running"))} · PID ${st.pid || 0}</span>`
+                : `<span class="pill pill-sm pill-neutral">${esc(t("status_stopped"))}</span>`
+            }
+          </div>
+          <button type="button" class="btn btn-sm ${st.running ? "btn-danger" : "btn-success"}" data-action="toggle-run">
+            ${esc(st.running ? t("btn_stop") : t("btn_launch"))}
+          </button>
+        </div>
+        <div class="profile-card-grid">
+          <div class="meta-col">
+            <span class="meta-label">${esc(t("card_env"))}</span>
+            <span class="meta-primary">${esc(osTitle)}</span>
+            <span class="meta-mono text-info">Chrome ${esc(chromeMajor)} · ${esc(t("commonness"))} ${commonPct}%</span>
+          </div>
+          <div class="meta-col">
+            <span class="meta-label">${esc(t("card_net"))}</span>
+            <span class="meta-mono">${esc(netLine1)}</span>
+            <span class="meta-sub">${esc(geoText + bridgeText)}</span>
+          </div>
+          <div class="meta-col">
+            <span class="meta-label">${esc(t("card_iso"))}</span>
+            <div class="meta-chips">
+              <span class="chip ${trOn ? "pill-success" : "pill-neutral"}">${esc(trOn ? t("badge_translate_on") : t("badge_translate_off"))}</span>
+              ${
+                autoOn
+                  ? `<span class="chip pill-secondary">L2: ${esc(p.automation?.engine || "patchright")}</span>`
+                  : `<span class="chip pill-info">${esc(t("badge_manual"))}</span>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("[data-action='toggle-run']")) return;
+        state.selectedId = p.profile_id;
+        renderProfileList();
+        renderInspector();
+      });
+
+      card.querySelector("[data-action='toggle-run']").addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (st.running) {
+          stopProfile(p.profile_id, p.name);
+        } else {
+          startProfile(p.profile_id, p.name);
+        }
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderInspector() {
+    const item = getSelectedItem();
+    const has = !!item;
+    $("insp-empty").classList.toggle("hidden", has);
+    $("btn-insp-edit").disabled = !has;
+    $("btn-foot-audit").disabled = !has;
+    $("btn-foot-preflight").disabled = !has;
+    $("btn-foot-delete").disabled = !has;
+
+    ["fingerprint", "network", "tools"].forEach((tab) => {
+      const panel = $("insp-panel-" + tab);
+      panel.classList.toggle("hidden", !has || state.inspTab !== tab);
+    });
+    document.querySelectorAll("[data-insp-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-insp-tab") === state.inspTab);
+    });
+
+    if (!item) {
+      $("insp-title").textContent = "—";
+      $("insp-subtitle").textContent = "—";
+      $("insp-subtitle").className = "inspector-subtitle text-muted";
+      return;
+    }
+
+    const { profile: p, status: st } = item;
+    const os = p.os_and_ua || {};
+    const hw = p.hardware || {};
+    const sc = p.screen || {};
+    const gl = p.graphics?.webgl || {};
+    const gpu = p.graphics?.webgpu || {};
+    const cv = p.graphics?.canvas || {};
+    const au = p.audio || {};
+    const ft = p.fonts || {};
+    const lt = p.network_and_proxy?.locale_and_timezone || {};
+    const geo = p.network_and_proxy?.geolocation || {};
+    const rtc = p.network_and_proxy?.webrtc || {};
+    const px = p.network_and_proxy?.proxy || {};
+    const pf = p.network_and_proxy?.ip_preflight || {};
+
+    $("insp-title").textContent = p.name;
+    if (st.running) {
+      $("insp-subtitle").textContent = `${t("status_running")} · PID ${st.pid || 0} · ${p.group || "default"}`;
+      $("insp-subtitle").className = "inspector-subtitle text-success";
+    } else {
+      $("insp-subtitle").textContent = `${t("status_stopped")} · ${p.group || "default"} · ${p.profile_id}`;
+      $("insp-subtitle").className = "inspector-subtitle text-muted";
+    }
+
+    $("insp-runtime").textContent = `Chrome ${os.browser_version || ""} · ${os.navigator_platform || ""} · ${hw.hardware_concurrency || 0}C / ${hw.device_memory || 0}GB · Touch ${hw.max_touch_points || 0}`;
+    $("insp-screen").textContent = `${sc.width}×${sc.height} (Avail ${sc.avail_width}×${sc.avail_height}, Win ${sc.initial_window_width}×${sc.initial_window_height}, DPR ${sc.device_scale_factor}, ${sc.color_depth}bit)`;
+    $("insp-gpu").textContent = `${gl.unmasked_renderer || "—"} (${gl.unmasked_vendor || ""})`;
+    const ch = os.client_hints || {};
+    $("insp-ch").textContent = `${ch.platform || ""} ${ch.platform_version || ""} · ${ch.architecture || ""}/${ch.bitness || ""} · ${(ch.brands || []).map((b) => `${b.brand} v${b.version}`).join(", ")}`;
+
+    $("insp-seed").textContent = `${p.fingerprint_seed || ""} (${p.farbling_scope || "seed_plus_etld1"})`;
+    $("insp-ua").textContent = os.user_agent || "—";
+    $("insp-webgpu").textContent = `WebGPU: ${gpu.enabled ? "ON" : "OFF"} (${gpu.vendor || ""}/${gpu.architecture || ""}) | Canvas: ${cv.mode || ""} (±${cv.lsb_noise_amplitude || 0}, W:${!!cv.sync_workers}, I:${!!cv.sync_iframes}) | Audio: ${au.sample_rate || 48000}Hz/${au.channel_count || 2}ch`;
+    $("insp-fonts").textContent = `Pack=${ft.target_os_font_pack || ""} | Jitter=${ft.text_metrics_subpixel_jitter || 0}px | HostCJK=[${(ft.host_cjk_fallback_policy?.preserved_cjk_fonts || []).join(", ")}] | Allowed=${(ft.allowed_fonts || []).length}`;
+    $("insp-rtc").textContent = `${lt.accept_language || ""} | Geo=${geo.mode || ""} (${geo.latitude || 0}, ${geo.longitude || 0}) | WebRTC=${rtc.ip_handling_policy || ""} (ICE Replace ${rtc.replace_public_ip_in_ice ? "ON" : "OFF"})`;
+
+    $("insp-proxy").textContent =
+      px.enabled && px.protocol !== "direct"
+        ? `${(px.protocol || "").toUpperCase()} ${px.host}:${px.port} (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"}, RemoteDNS:${px.remote_dns ? "ON" : "OFF"})`
+        : t("direct");
+    $("insp-exit").textContent = pf.last_exit_ip
+      ? `${pf.last_exit_ip} (${pf.last_country || ""}${pf.last_city ? ", " + pf.last_city : ""})`
+      : t("not_checked");
+    $("insp-tz").textContent = `${lt.intl_locale || ""} · [${(lt.languages || []).join(", ")}] · ${lt.timezone || ""} (${lt.timezone_enforcement || ""})`;
+    $("insp-net-rtc").textContent = `WebRTC=${rtc.ip_handling_policy || ""} · SpoofIP=${rtc.spoofed_public_ip || "auto"} · Geo=${geo.mode || ""} (${geo.latitude || 0}, ${geo.longitude || 0}, ±${geo.accuracy || 50}m)`;
+  }
+
+  function renderAll() {
+    applyStaticI18n();
+    renderTopbar();
+    renderSidebar();
+    renderKpis();
+    renderProfileList();
+    renderInspector();
+  }
+
+  async function refreshData(silent) {
+    try {
+      const [h, list] = await Promise.all([api("/api/v1/health"), api("/api/v1/profiles")]);
+      state.health = h;
+      if (h.locale && !silent && state.locale !== h.locale) {
+        state.locale = h.locale;
+      }
+      state.profiles = list.items || [];
+      renderAll();
+    } catch (e) {
+      if (!silent) toast(e.message, true);
+    }
+  }
+
+  async function startProfile(id, name) {
+    try {
+      const st = await api(`/api/v1/profiles/${encodeURIComponent(id)}/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      toast(`${name} launched (PID ${st.pid || 0})`, false);
+      await refreshData(true);
+    } catch (e) {
+      if (e.data && e.data.status && e.data.status.validation) {
+        openAuditModal(`Launch Blocked — ${name}`, e.data.status.validation);
+      }
+      toast(e.message, true);
+    }
+  }
+
+  async function stopProfile(id, name) {
+    try {
+      await api(`/api/v1/profiles/${encodeURIComponent(id)}/stop`, { method: "POST" });
+      toast(`${name} stopped`, false);
+      await refreshData(true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function stopAllProfiles() {
+    try {
+      await api("/api/v1/profiles/stop-all", { method: "POST" });
+      toast("All running profiles stopped", false);
+      await refreshData(true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function runPreflightFor(item) {
+    if (!item) return;
+    const { profile: p } = item;
+    toast(`Checking exit IP for ${p.name}...`, false);
+    try {
+      const res = await api(`/api/v1/profiles/${encodeURIComponent(p.profile_id)}/preflight`, { method: "POST" });
+      const pf = res.preflight || {};
+      toast(`${p.name}: ${pf.exit_ip || "—"} (${pf.country || ""}) · ${pf.timezone || ""} (${pf.latency_ms || 0}ms)`, false);
+      await refreshData(true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function runAuditFor(item) {
+    if (!item) return;
+    try {
+      const rep = await api(`/api/v1/profiles/${encodeURIComponent(item.profile.profile_id)}/validate`, { method: "POST" });
+      openAuditModal(`${t("modal_audit_title")} — ${item.profile.name}`, rep);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function cloneProfile(item) {
+    if (!item) return;
+    try {
+      const res = await api(`/api/v1/profiles/${encodeURIComponent(item.profile.profile_id)}/clone`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (res.profile) state.selectedId = res.profile.profile_id;
+      toast(`Cloned: ${res.profile?.name || item.profile.name}`, false);
+      await refreshData(true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function importZip() {
+    try {
+      const res = await api("/api/v1/dialog/import-zip", { method: "POST" });
+      if (res.cancelled) return;
+      if (res.profile) state.selectedId = res.profile.profile_id;
+      toast(`Imported: ${res.profile?.name || "profile"}`, false);
+      await refreshData(true);
+    } catch (e) {
+      if (e.status === 501) {
+        $("fallback-zip-input").click();
+      } else {
+        toast(e.message, true);
+      }
+    }
+  }
+
+  async function exportZip(item) {
+    if (!item) return;
+    try {
+      const res = await api(`/api/v1/dialog/export-zip/${encodeURIComponent(item.profile.profile_id)}`, { method: "POST" });
+      if (res.cancelled) return;
+      toast(`Exported ZIP: ${res.path}`, false);
+    } catch (e) {
+      if (e.status === 501) {
+        window.location.href = `/api/v1/profiles/${encodeURIComponent(item.profile.profile_id)}/export`;
+      } else {
+        toast(e.message, true);
+      }
+    }
+  }
+
+  /* ==================== MODAL FRAMEWORK ==================== */
+  function openModal(title, sizeClass, bodyHtml, footerHtml) {
+    const dlg = $("modal-dialog");
+    dlg.className = "modal-dialog" + (sizeClass ? " " + sizeClass : "");
+    $("modal-title").textContent = title;
+    $("modal-body").innerHTML = bodyHtml;
+    $("modal-footer").innerHTML = footerHtml;
+    $("modal-backdrop").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    $("modal-backdrop").classList.add("hidden");
+    state.editor = null;
+    state.activeModal = null;
+  }
+
+  function openAuditModal(title, report) {
+    const issues = report.issues || [];
+    const banner = report.blocked
+      ? `<div class="issue-card" style="border-color:var(--error);background:#2D1519;"><div class="issue-head text-danger">${esc(t("val_blocked"))}</div></div>`
+      : `<div class="issue-card" style="border-color:var(--success);background:#072E23;"><div class="issue-head text-success">${esc(t("val_passed"))}</div></div>`;
+
+    const listHtml =
+      issues.length === 0
+        ? `<div class="text-muted" style="padding:8px 2px;">${esc(t("val_clean"))}</div>`
+        : issues
+            .map((iss) => {
+              const sev = String(iss.severity || "INFO").toUpperCase();
+              const cls = sev === "BLOCK" ? "pill-error" : sev === "WARN" ? "pill-warning" : "pill-info";
+              return `
+                <div class="issue-card">
+                  <div class="issue-head">
+                    <span class="pill pill-sm ${cls}">${esc(sev)}</span>
+                    <span class="meta-mono">${esc(iss.rule_id || "")}</span>
+                    ${iss.field ? `<span class="text-muted" style="font-weight:400;">(${esc(iss.field)})</span>` : ""}
+                  </div>
+                  <div style="font-size:12.5px;color:var(--on-surface);">${esc(iss.message || "")}</div>
+                </div>
+              `;
+            })
+            .join("");
+
+    openModal(
+      title,
+      "modal-md",
+      banner + listHtml,
+      `<div></div><div class="modal-footer-right"><button type="button" class="btn btn-primary" id="m-ok">${esc(t("btn_close"))}</button></div>`
+    );
+    $("m-ok").addEventListener("click", closeModal);
+  }
+
+  function openDeleteModal(item) {
+    if (!item) return;
+    openModal(
+      t("modal_delete_title"),
+      "modal-sm",
+      `<div style="font-size:13px;line-height:1.6;"><strong>${esc(item.profile.name)}</strong><br/>${esc(t("modal_delete_msg"))}</div>`,
+      `<div></div>
+       <div class="modal-footer-right">
+         <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_cancel"))}</button>
+         <button type="button" class="btn btn-danger" id="m-confirm-del">${esc(t("btn_delete"))}</button>
+       </div>`
+    );
+    $("m-cancel").addEventListener("click", closeModal);
+    $("m-confirm-del").addEventListener("click", async () => {
+      try {
+        await api(`/api/v1/profiles/${encodeURIComponent(item.profile.profile_id)}?force=true`, { method: "DELETE" });
+        toast(`Deleted: ${item.profile.name}`, false);
+        if (state.selectedId === item.profile.profile_id) state.selectedId = null;
+        closeModal();
+        await refreshData(true);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  }
+
+  async function openSettingsModal() {
+    let cfg;
+    try {
+      cfg = await api("/api/v1/settings");
+    } catch (e) {
+      toast(e.message, true);
+      return;
+    }
+    const body = `
+      <div class="info-box">
+        <div class="info-box-line"><strong>Data Dir:</strong> <span class="selectable">${esc(cfg.data_dir)}</span></div>
+        <div class="info-box-line"><strong>L1 Loopback API:</strong> <span class="selectable">http://${esc(cfg.listen_addr)}</span></div>
+        <div class="info-box-line"><strong>Host OS:</strong> ${esc(cfg.os)} / ${esc(cfg.arch)}</div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Chromium / Chrome Executable Path</label>
+        <div class="form-row-inline">
+          <input type="text" class="form-input" id="set-chromium" value="${esc(cfg.chromium_path || "")}" placeholder="${esc(cfg.detected_chromium || "/Applications/Chromium.app/Contents/MacOS/Chromium")}" />
+          <button type="button" class="btn btn-secondary" id="set-browse">${esc(t("btn_browse"))}</button>
+          <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <div class="info-box-title">${esc(t("chromium_guide_title"))}</div>
+        <div class="info-box-line">${esc(t("chromium_guide_desc"))}</div>
+        <div class="info-box-mono">macOS: brew install --cask chromium  (.app/Contents/MacOS/Chromium)</div>
+        <div class="info-box-mono">Windows: winget install Hibbiki.Chromium  (select chrome.exe)</div>
+        <div class="link-row">
+          <a class="ext-link" data-ext-url="https://googlechromelabs.github.io/chrome-for-testing/">Chrome for Testing (Official) ↗</a>
+          <a class="ext-link" data-ext-url="https://www.chromium.org/getting-involved/download-chromium/">Chromium Downloads ↗</a>
+          <a class="ext-link" data-ext-url="https://github.com/ungoogled-software/ungoogled-chromium">Ungoogled Chromium ↗</a>
+        </div>
+      </div>
+    `;
+    const footer = `
+      <div></div>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_cancel"))}</button>
+        <button type="button" class="btn btn-primary" id="m-save-set">${esc(t("btn_save"))}</button>
+      </div>
+    `;
+    openModal(t("modal_settings_title"), "modal-md", body, footer);
+
+    $("modal-body").querySelectorAll("[data-ext-url]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternalUrl(a.getAttribute("data-ext-url"));
+      });
+    });
+
+    $("set-browse").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/v1/dialog/pick-chromium", { method: "POST" });
+        if (!r.cancelled && r.path) $("set-chromium").value = r.path;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+
+    $("set-detect").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/v1/chromium/detect", { method: "POST" });
+        if (r.path) {
+          $("set-chromium").value = r.path;
+          toast(`Detected: ${r.path}`, false);
+        }
+      } catch (e) {
+        toast("No Chromium binary auto-detected; please install or browse.", true);
+      }
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+    $("m-save-set").addEventListener("click", async () => {
+      try {
+        await api("/api/v1/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chromium_path: $("set-chromium").value.trim() }),
+        });
+        toast("Settings saved", false);
+        closeModal();
+        await refreshData(true);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+  }
+
+  async function openCookiesModal(item) {
+    if (!item) return;
+    const pid = item.profile.profile_id;
+    let initialText = "[]";
+    try {
+      const resp = await fetch(`/api/v1/profiles/${encodeURIComponent(pid)}/cookies?format=json`);
+      if (resp.ok) initialText = await resp.text();
+    } catch (_) {}
+
+    const body = `
+      <div class="form-row-inline" style="justify-content:space-between;flex-wrap:wrap;">
+        <div class="form-row-inline">
+          <label class="form-label" style="margin:0;">Format:</label>
+          <select class="form-select" id="ck-format" style="width:190px;">
+            <option value="json">Cookie-Editor JSON</option>
+            <option value="netscape">Netscape cookies.txt</option>
+          </select>
+        </div>
+        <label class="check-row"><input type="checkbox" id="ck-replace" /> Replace existing cookies</label>
+      </div>
+      <textarea class="form-textarea" id="ck-text" rows="14">${esc(initialText)}</textarea>
+    `;
+    const footer = `
+      <button type="button" class="btn btn-secondary" id="ck-export">Export to File</button>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_close"))}</button>
+        <button type="button" class="btn btn-primary" id="ck-import">Import &amp; Save</button>
+      </div>
+    `;
+    openModal(`${t("modal_cookies_title")} — ${item.profile.name}`, "modal-md", body, footer);
+
+    $("ck-format").addEventListener("change", async () => {
+      const fmt = $("ck-format").value;
+      const resp = await fetch(`/api/v1/profiles/${encodeURIComponent(pid)}/cookies?format=${fmt}`);
+      if (resp.ok) $("ck-text").value = await resp.text();
+    });
+
+    $("ck-export").addEventListener("click", async () => {
+      const fmt = $("ck-format").value;
+      try {
+        const res = await api(`/api/v1/dialog/export-cookies/${encodeURIComponent(pid)}?format=${fmt}`, { method: "POST" });
+        if (!res.cancelled) toast(`Cookies exported: ${res.path}`, false);
+      } catch (e) {
+        if (e.status === 501) {
+          window.location.href = `/api/v1/profiles/${encodeURIComponent(pid)}/cookies?format=${fmt}`;
+        } else {
+          toast(e.message, true);
+        }
+      }
+    });
+
+    $("ck-import").addEventListener("click", async () => {
+      const fmt = $("ck-format").value;
+      const replace = $("ck-replace").checked;
+      try {
+        const res = await api(`/api/v1/profiles/${encodeURIComponent(pid)}/cookies?format=${fmt}&replace=${replace}`, {
+          method: "POST",
+          body: $("ck-text").value,
+        });
+        toast(`Imported ${res.imported} cookies (total ${res.total})`, false);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+  }
+
+  function openAutomationModal(item) {
+    if (!item) return;
+    const p = item.profile;
+    const listen = state.health?.listen_addr || "127.0.0.1:17980";
+    const body = `
+      <div class="info-box">
+        <div class="info-box-title">${esc(t("auto_guide_title"))}</div>
+        <div class="info-box-mono">POST http://${esc(listen)}/api/v1/profiles/${esc(p.profile_id)}/automation/run</div>
+        <div class="info-box-line">Install Python engines: <code>pip install patchright nodriver zendriver</code></div>
+        <div class="link-row">
+          <a class="ext-link" data-ext-url="https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python">Patchright Docs ↗</a>
+          <a class="ext-link" data-ext-url="https://github.com/ultrafunkamsterdam/nodriver">nodriver Docs ↗</a>
+          <a class="ext-link" data-ext-url="https://github.com/cdpdriver/zendriver">Zendriver Docs ↗</a>
+          <a class="ext-link" data-ext-url="https://chromedevtools.github.io/devtools-protocol/">CDP Spec ↗</a>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-label">Automation Engine</label>
+          <select class="form-select" id="auto-engine">
+            <option value="patchright" ${p.automation?.engine === "patchright" ? "selected" : ""}>patchright</option>
+            <option value="nodriver" ${p.automation?.engine === "nodriver" ? "selected" : ""}>nodriver</option>
+            <option value="zendriver" ${p.automation?.engine === "zendriver" ? "selected" : ""}>zendriver</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Action</label>
+          <select class="form-select" id="auto-action">
+            <option value="probe">probe (verify navigator.webdriver &amp; CDP)</option>
+            <option value="open">open (navigate to target URL)</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label class="form-label">Target URL</label>
+          <input type="text" class="form-input" id="auto-url" value="https://example.com" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Execution Output</label>
+        <textarea class="form-textarea" id="auto-output" rows="9" readonly placeholder="Output JSON will appear here..."></textarea>
+      </div>
+    `;
+    const footer = `
+      <span class="pill pill-sm ${p.automation?.enabled ? "pill-secondary" : "pill-warning"}">
+        ${p.automation?.enabled ? "Automation Enabled" : "Pure Manual Mode (Enable L2 in Edit Full first)"}
+      </span>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_close"))}</button>
+        <button type="button" class="btn btn-primary" id="auto-run">${esc(t("btn_execute"))}</button>
+      </div>
+    `;
+    openModal(`${t("modal_auto_title")} — ${p.name}`, "modal-md", body, footer);
+
+    $("modal-body").querySelectorAll("[data-ext-url]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternalUrl(a.getAttribute("data-ext-url"));
+      });
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+    $("auto-run").addEventListener("click", async () => {
+      const btn = $("auto-run");
+      btn.disabled = true;
+      $("auto-output").value = "Running...";
+      try {
+        const res = await api(`/api/v1/profiles/${encodeURIComponent(p.profile_id)}/automation/run`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            engine: $("auto-engine").value,
+            action: $("auto-action").value,
+            url: $("auto-url").value.trim(),
+          }),
+        });
+        $("auto-output").value = JSON.stringify(res, null, 2);
+      } catch (e) {
+        $("auto-output").value = JSON.stringify(e.data || { error: e.message }, null, 2);
+        toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  /* ==================== 6-TAB FULL FINGERPRINT EDITOR ==================== */
+  async function openCreateProfileModal() {
+    const defPreset = state.presets[0]?.preset_id || "";
+    try {
+      const res = await api("/api/v1/fingerprint/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "preset_pool",
+          preset_id: defPreset,
+          name: `Profile-${String(state.profiles.length + 1).padStart(2, "0")}`,
+          group: "default",
+        }),
+      });
+      openProfileEditorModal(res.profile, true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function openProfileEditorModal(profileObj, isCreate) {
+    state.editor = {
+      isCreate,
+      tab: "general",
+      provider: profileObj.fingerprint_source?.mode || "preset_pool",
+      presetId: profileObj.fingerprint_source?.preset_id || state.presets[0]?.preset_id || "",
+      targetOsHint: profileObj.os_and_ua?.target_os || "macos",
+      profile: JSON.parse(JSON.stringify(profileObj)),
+    };
+    renderEditorModal();
+  }
+
+  function syncCurrentEditorTabToProfile() {
+    const ed = state.editor;
+    if (!ed) return true;
+    const p = ed.profile;
+    const val = (id) => {
+      const el = $(id);
+      return el ? el.value : null;
+    };
+    const chk = (id) => {
+      const el = $(id);
+      return el ? el.checked : null;
+    };
+    const num = (id, fallback) => {
+      const v = val(id);
+      if (v == null || v.trim() === "") return fallback;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const csv = (id) =>
+      (val(id) || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    if (ed.tab === "general") {
+      p.name = val("ed-name") ?? p.name;
+      p.group = val("ed-group") ?? p.group;
+      p.tags = csv("ed-tags");
+      p.notes = val("ed-notes") ?? p.notes;
+      p.fingerprint_seed = val("ed-seed") ?? p.fingerprint_seed;
+      p.farbling_scope = val("ed-scope") ?? p.farbling_scope;
+      const px = p.network_and_proxy.proxy;
+      px.protocol = val("ed-px-proto") ?? px.protocol;
+      px.enabled = px.protocol !== "direct";
+      px.host = val("ed-px-host") ?? px.host;
+      px.port = Math.max(0, Math.round(num("ed-px-port", px.port || 0)));
+      px.username = val("ed-px-user") ?? px.username;
+      px.password = val("ed-px-pass") ?? px.password;
+      px.remote_dns = chk("ed-px-rdns") ?? px.remote_dns;
+      px.local_bridge_enabled = chk("ed-px-bridge") ?? px.local_bridge_enabled;
+      p.extension_preset.builtin_translate.enabled = chk("ed-translate") ?? p.extension_preset.builtin_translate.enabled;
+      p.automation.enabled = chk("ed-auto-en") ?? p.automation.enabled;
+      p.automation.engine = val("ed-auto-eng") ?? p.automation.engine;
+    } else if (ed.tab === "os") {
+      const os = p.os_and_ua;
+      os.target_os = val("ed-os-type") ?? os.target_os;
+      os.os_version = val("ed-os-ver") ?? os.os_version;
+      os.arch = val("ed-os-arch") ?? os.arch;
+      os.bitness = val("ed-os-bit") ?? os.bitness;
+      os.browser_version = val("ed-browser-ver") ?? os.browser_version;
+      os.navigator_platform = val("ed-nav-plat") ?? os.navigator_platform;
+      os.user_agent = val("ed-ua") ?? os.user_agent;
+      os.client_hints.platform = val("ed-ch-plat") ?? os.client_hints.platform;
+      os.client_hints.platform_version = val("ed-ch-ver") ?? os.client_hints.platform_version;
+      os.client_hints.architecture = os.arch;
+      os.client_hints.bitness = os.bitness;
+      const major = (os.browser_version || "").split(".")[0];
+      if (major && Array.isArray(os.client_hints.brands)) {
+        os.client_hints.brands.forEach((b) => {
+          if (b.brand && b.brand.includes("Chrom")) b.version = major;
+        });
+      }
+      if (Array.isArray(os.client_hints.full_version_list)) {
+        os.client_hints.full_version_list.forEach((b) => {
+          if (b.brand && b.brand.includes("Chrom")) b.version = os.browser_version;
+        });
+      }
+    } else if (ed.tab === "hw") {
+      p.hardware.hardware_concurrency = Math.round(num("ed-cores", p.hardware.hardware_concurrency));
+      p.hardware.device_memory = num("ed-mem", p.hardware.device_memory);
+      p.hardware.max_touch_points = Math.round(num("ed-touch", p.hardware.max_touch_points));
+      p.screen.width = Math.round(num("ed-sw", p.screen.width));
+      p.screen.height = Math.round(num("ed-sh", p.screen.height));
+      p.screen.avail_width = Math.round(num("ed-aw", p.screen.avail_width));
+      p.screen.avail_height = Math.round(num("ed-ah", p.screen.avail_height));
+      p.screen.avail_left = Math.round(num("ed-al", p.screen.avail_left));
+      p.screen.avail_top = Math.round(num("ed-at", p.screen.avail_top));
+      p.screen.initial_window_width = Math.round(num("ed-ww", p.screen.initial_window_width));
+      p.screen.initial_window_height = Math.round(num("ed-wh", p.screen.initial_window_height));
+      p.screen.color_depth = Math.round(num("ed-depth", p.screen.color_depth));
+      p.screen.pixel_depth = p.screen.color_depth;
+      p.screen.device_scale_factor = num("ed-dpr", p.screen.device_scale_factor);
+    } else if (ed.tab === "gfx") {
+      p.graphics.canvas.mode = val("ed-cv-mode") ?? p.graphics.canvas.mode;
+      p.graphics.canvas.lsb_noise_amplitude = Math.round(num("ed-cv-lsb", p.graphics.canvas.lsb_noise_amplitude));
+      p.graphics.canvas.sync_workers = chk("ed-cv-w") ?? p.graphics.canvas.sync_workers;
+      p.graphics.canvas.sync_iframes = chk("ed-cv-i") ?? p.graphics.canvas.sync_iframes;
+      p.graphics.webgl.unmasked_vendor = val("ed-gl-vendor") ?? p.graphics.webgl.unmasked_vendor;
+      p.graphics.webgl.unmasked_renderer = val("ed-gl-renderer") ?? p.graphics.webgl.unmasked_renderer;
+      p.graphics.webgl.max_texture_size = Math.round(num("ed-gl-tex", p.graphics.webgl.max_texture_size || 16384));
+      p.graphics.webgl.read_pixels_farbling = chk("ed-gl-read") ?? p.graphics.webgl.read_pixels_farbling;
+      p.graphics.webgpu.enabled = chk("ed-gpu-en") ?? p.graphics.webgpu.enabled;
+      p.graphics.webgpu.vendor = val("ed-gpu-vendor") ?? p.graphics.webgpu.vendor;
+      p.graphics.webgpu.architecture = val("ed-gpu-arch") ?? p.graphics.webgpu.architecture;
+      p.graphics.webgpu.limits_profile = val("ed-gpu-prof") ?? p.graphics.webgpu.limits_profile;
+      p.audio.mode = val("ed-au-mode") ?? p.audio.mode;
+      p.audio.sample_rate = Math.round(num("ed-au-rate", p.audio.sample_rate));
+      p.audio.channel_count = Math.round(num("ed-au-ch", p.audio.channel_count));
+      p.audio.noise_epsilon = num("ed-au-eps", p.audio.noise_epsilon);
+      p.fonts.target_os_font_pack = val("ed-ft-pack") ?? p.fonts.target_os_font_pack;
+      p.fonts.text_metrics_subpixel_jitter = num("ed-ft-jitter", p.fonts.text_metrics_subpixel_jitter);
+      p.fonts.allowed_fonts = csv("ed-ft-allowed");
+      p.fonts.host_cjk_fallback_policy.preserved_cjk_fonts = csv("ed-ft-cjk");
+    } else if (ed.tab === "locale") {
+      const lt = p.network_and_proxy.locale_and_timezone;
+      lt.intl_locale = val("ed-intl") ?? lt.intl_locale;
+      lt.accept_language = val("ed-acclang") ?? lt.accept_language;
+      lt.languages = csv("ed-langs");
+      lt.timezone = val("ed-tz") ?? lt.timezone;
+      lt.timezone_enforcement = val("ed-tz-enf") ?? lt.timezone_enforcement;
+      lt.auto_align_with_exit_ip = chk("ed-tz-auto") ?? lt.auto_align_with_exit_ip;
+      const geo = p.network_and_proxy.geolocation;
+      geo.mode = val("ed-geo-mode") ?? geo.mode;
+      geo.latitude = num("ed-geo-lat", geo.latitude);
+      geo.longitude = num("ed-geo-lon", geo.longitude);
+      geo.accuracy = num("ed-geo-acc", geo.accuracy);
+      const rtc = p.network_and_proxy.webrtc;
+      rtc.ip_handling_policy = val("ed-rtc-pol") ?? rtc.ip_handling_policy;
+      rtc.replace_public_ip_in_ice = chk("ed-rtc-ice") ?? rtc.replace_public_ip_in_ice;
+      rtc.spoofed_public_ip = val("ed-rtc-pub") ?? rtc.spoofed_public_ip;
+      rtc.spoofed_local_ip = val("ed-rtc-loc") ?? rtc.spoofed_local_ip;
+    } else if (ed.tab === "json") {
+      try {
+        ed.profile = JSON.parse(val("ed-raw-json"));
+      } catch (e) {
+        toast("Invalid JSON: " + e.message, true);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function renderEditorModal() {
+    const ed = state.editor;
+    if (!ed) return;
+    const p = ed.profile;
+    const title = ed.isCreate ? t("modal_create_title") : `${t("modal_edit_title")} — ${p.name}`;
+
+    const presetOptions = state.presets
+      .map((pr) => `<option value="${esc(pr.preset_id)}" ${pr.preset_id === ed.presetId ? "selected" : ""}>${esc(pr.label)}</option>`)
+      .join("");
+
+    const genBar = `
+      <div class="gen-bar">
+        <span class="form-label" style="margin:0;">Provider</span>
+        <select class="form-select" id="ed-provider" style="width:130px;">
+          <option value="preset_pool" ${ed.provider === "preset_pool" ? "selected" : ""}>preset_pool</option>
+          <option value="browserforge" ${ed.provider === "browserforge" ? "selected" : ""}>browserforge</option>
+          <option value="fpgen" ${ed.provider === "fpgen" ? "selected" : ""}>fpgen</option>
+        </select>
+        ${
+          ed.provider === "preset_pool"
+            ? `<select class="form-select" id="ed-preset" style="flex:1;min-width:210px;">${presetOptions}</select>`
+            : `<select class="form-select" id="ed-target-os-hint" style="width:120px;">
+                 <option value="macos" ${ed.targetOsHint === "macos" ? "selected" : ""}>macOS</option>
+                 <option value="windows" ${ed.targetOsHint === "windows" ? "selected" : ""}>Windows</option>
+               </select>`
+        }
+        <button type="button" class="btn btn-sm btn-primary" id="ed-btn-gen">${esc(t("btn_generate"))}</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="ed-btn-seed">${esc(t("btn_regen_seed"))}</button>
+      </div>
+    `;
+
+    const tabs = [
+      ["general", t("tab_general")],
+      ["os", t("tab_os")],
+      ["hw", t("tab_hw")],
+      ["gfx", t("tab_gfx")],
+      ["locale", t("tab_locale")],
+      ["json", t("tab_json")],
+    ];
+
+    const tabsHtml = `<div class="editor-tabs">${tabs
+      .map(([k, lbl]) => `<button type="button" class="editor-tab ${ed.tab === k ? "active" : ""}" data-ed-tab="${k}">${esc(lbl)}</button>`)
+      .join("")}</div>`;
+
+    let tabBody = "";
+    if (ed.tab === "general") {
+      const px = p.network_and_proxy.proxy;
+      const listen = state.health?.listen_addr || "127.0.0.1:17980";
+      tabBody = `
+        <div class="form-grid">
+          <div class="form-field"><label class="form-label">Profile Name</label><input class="form-input" id="ed-name" value="${esc(p.name)}" /></div>
+          <div class="form-field"><label class="form-label">Group</label><input class="form-input" id="ed-group" value="${esc(p.group)}" /></div>
+          <div class="form-field"><label class="form-label">Tags (comma-separated)</label><input class="form-input" id="ed-tags" value="${esc((p.tags || []).join(", "))}" /></div>
+          <div class="form-field"><label class="form-label">Notes</label><input class="form-input" id="ed-notes" value="${esc(p.notes || "")}" /></div>
+          <div class="form-field"><label class="form-label">Deterministic Seed</label><input class="form-input" id="ed-seed" value="${esc(p.fingerprint_seed)}" style="font-family:var(--font-mono);" /></div>
+          <div class="form-field">
+            <label class="form-label">Farbling Scope</label>
+            <select class="form-select" id="ed-scope">
+              <option value="seed_plus_etld1" ${p.farbling_scope === "seed_plus_etld1" ? "selected" : ""}>seed_plus_etld1</option>
+              <option value="seed_only" ${p.farbling_scope === "seed_only" ? "selected" : ""}>seed_only</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Proxy Protocol</label>
+            <select class="form-select" id="ed-px-proto">
+              <option value="direct" ${px.protocol === "direct" ? "selected" : ""}>direct</option>
+              <option value="socks5" ${px.protocol === "socks5" ? "selected" : ""}>socks5</option>
+              <option value="http" ${px.protocol === "http" ? "selected" : ""}>http</option>
+              <option value="https" ${px.protocol === "https" ? "selected" : ""}>https</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Proxy Host &amp; Port</label>
+            <div class="form-row-inline">
+              <input class="form-input" id="ed-px-host" value="${esc(px.host || "")}" placeholder="127.0.0.1" />
+              <input class="form-input" id="ed-px-port" value="${esc(px.port || "")}" placeholder="10808" style="width:92px;" />
+            </div>
+          </div>
+          <div class="form-field"><label class="form-label">Proxy Username</label><input class="form-input" id="ed-px-user" value="${esc(px.username || "")}" /></div>
+          <div class="form-field"><label class="form-label">Proxy Password</label><input type="password" class="form-input" id="ed-px-pass" value="${esc(px.password || "")}" /></div>
+        </div>
+        <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;padding-top:4px;">
+          <label class="check-row"><input type="checkbox" id="ed-px-rdns" ${px.remote_dns ? "checked" : ""} /> Remote DNS over Proxy</label>
+          <label class="check-row"><input type="checkbox" id="ed-px-bridge" ${px.local_bridge_enabled ? "checked" : ""} /> Zero-MITM Local Auth Bridge</label>
+          <label class="check-row"><input type="checkbox" id="ed-translate" ${p.extension_preset.builtin_translate.enabled ? "checked" : ""} /> Built-in Translator Extension</label>
+          <label class="check-row"><input type="checkbox" id="ed-auto-en" ${p.automation.enabled ? "checked" : ""} /> Enable L2 Remote Automation</label>
+        </div>
+        <div id="ed-auto-box" class="${p.automation.enabled ? "" : "hidden"} info-box">
+          <div class="form-row-inline" style="justify-content:space-between;">
+            <span class="info-box-title">${esc(t("auto_guide_title"))}</span>
+            <select class="form-select" id="ed-auto-eng" style="width:140px;">
+              <option value="patchright" ${p.automation.engine === "patchright" ? "selected" : ""}>patchright</option>
+              <option value="nodriver" ${p.automation.engine === "nodriver" ? "selected" : ""}>nodriver</option>
+              <option value="zendriver" ${p.automation.engine === "zendriver" ? "selected" : ""}>zendriver</option>
+            </select>
+          </div>
+          <div class="info-box-mono">POST http://${esc(listen)}/api/v1/profiles/${esc(p.profile_id)}/automation/run</div>
+          <div class="info-box-line">Install Python engines: <code>pip install patchright nodriver zendriver</code></div>
+          <div class="link-row">
+            <a class="ext-link" data-ext-url="https://github.com/Kaliiiiiiiiii-Vinyzu/patchright-python">Patchright Docs ↗</a>
+            <a class="ext-link" data-ext-url="https://github.com/ultrafunkamsterdam/nodriver">nodriver Docs ↗</a>
+            <a class="ext-link" data-ext-url="https://github.com/cdpdriver/zendriver">Zendriver Docs ↗</a>
+            <a class="ext-link" data-ext-url="https://chromedevtools.github.io/devtools-protocol/">CDP Spec ↗</a>
+          </div>
+        </div>
+      `;
+    } else if (ed.tab === "os") {
+      const os = p.os_and_ua;
+      tabBody = `
+        <div class="form-grid">
+          <div class="form-field">
+            <label class="form-label">Target OS</label>
+            <select class="form-select" id="ed-os-type">
+              <option value="macos" ${os.target_os === "macos" ? "selected" : ""}>macos</option>
+              <option value="windows" ${os.target_os === "windows" ? "selected" : ""}>windows</option>
+              <option value="linux" ${os.target_os === "linux" ? "selected" : ""}>linux</option>
+            </select>
+          </div>
+          <div class="form-field"><label class="form-label">OS Version</label><input class="form-input" id="ed-os-ver" value="${esc(os.os_version)}" /></div>
+          <div class="form-field">
+            <label class="form-label">CPU Architecture</label>
+            <select class="form-select" id="ed-os-arch">
+              <option value="arm" ${os.arch === "arm" ? "selected" : ""}>arm</option>
+              <option value="x86" ${os.arch === "x86" ? "selected" : ""}>x86</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Bitness</label>
+            <select class="form-select" id="ed-os-bit">
+              <option value="64" ${os.bitness === "64" ? "selected" : ""}>64</option>
+              <option value="32" ${os.bitness === "32" ? "selected" : ""}>32</option>
+            </select>
+          </div>
+          <div class="form-field"><label class="form-label">Browser Version</label><input class="form-input" id="ed-browser-ver" value="${esc(os.browser_version)}" /></div>
+          <div class="form-field">
+            <label class="form-label">navigator.platform</label>
+            <select class="form-select" id="ed-nav-plat">
+              <option value="MacIntel" ${os.navigator_platform === "MacIntel" ? "selected" : ""}>MacIntel</option>
+              <option value="Win32" ${os.navigator_platform === "Win32" ? "selected" : ""}>Win32</option>
+              <option value="Linux x86_64" ${os.navigator_platform === "Linux x86_64" ? "selected" : ""}>Linux x86_64</option>
+              <option value="Linux aarch64" ${os.navigator_platform === "Linux aarch64" ? "selected" : ""}>Linux aarch64</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Client Hints Platform</label>
+            <select class="form-select" id="ed-ch-plat">
+              <option value="macOS" ${os.client_hints.platform === "macOS" ? "selected" : ""}>macOS</option>
+              <option value="Windows" ${os.client_hints.platform === "Windows" ? "selected" : ""}>Windows</option>
+              <option value="Linux" ${os.client_hints.platform === "Linux" ? "selected" : ""}>Linux</option>
+            </select>
+          </div>
+          <div class="form-field"><label class="form-label">Client Hints Platform Version</label><input class="form-input" id="ed-ch-ver" value="${esc(os.client_hints.platform_version)}" /></div>
+          <div class="form-field full"><label class="form-label">User-Agent</label><input class="form-input" id="ed-ua" value="${esc(os.user_agent)}" style="font-family:var(--font-mono);" /></div>
+        </div>
+      `;
+    } else if (ed.tab === "hw") {
+      const hw = p.hardware;
+      const sc = p.screen;
+      tabBody = `
+        <div class="form-grid">
+          <div class="form-field"><label class="form-label">CPU Cores (hardwareConcurrency)</label><input class="form-input" id="ed-cores" value="${esc(hw.hardware_concurrency)}" /></div>
+          <div class="form-field"><label class="form-label">Device Memory (GB)</label><input class="form-input" id="ed-mem" value="${esc(hw.device_memory)}" /></div>
+          <div class="form-field"><label class="form-label">Max Touch Points</label><input class="form-input" id="ed-touch" value="${esc(hw.max_touch_points)}" /></div>
+          <div class="form-field"><label class="form-label">Color Depth / DPR</label><div class="form-row-inline"><input class="form-input" id="ed-depth" value="${esc(sc.color_depth)}" /><input class="form-input" id="ed-dpr" value="${esc(sc.device_scale_factor)}" /></div></div>
+          <div class="form-field"><label class="form-label">Screen Width × Height</label><div class="form-row-inline"><input class="form-input" id="ed-sw" value="${esc(sc.width)}" /><input class="form-input" id="ed-sh" value="${esc(sc.height)}" /></div></div>
+          <div class="form-field"><label class="form-label">Avail Width × Height</label><div class="form-row-inline"><input class="form-input" id="ed-aw" value="${esc(sc.avail_width)}" /><input class="form-input" id="ed-ah" value="${esc(sc.avail_height)}" /></div></div>
+          <div class="form-field"><label class="form-label">Avail Left / Top Offset</label><div class="form-row-inline"><input class="form-input" id="ed-al" value="${esc(sc.avail_left)}" /><input class="form-input" id="ed-at" value="${esc(sc.avail_top)}" /></div></div>
+          <div class="form-field"><label class="form-label">Initial Window Width × Height</label><div class="form-row-inline"><input class="form-input" id="ed-ww" value="${esc(sc.initial_window_width)}" /><input class="form-input" id="ed-wh" value="${esc(sc.initial_window_height)}" /></div></div>
+        </div>
+      `;
+    } else if (ed.tab === "gfx") {
+      const cv = p.graphics.canvas;
+      const gl = p.graphics.webgl;
+      const gpu = p.graphics.webgpu;
+      const au = p.audio;
+      const ft = p.fonts;
+      tabBody = `
+        <div class="form-grid">
+          <div class="form-field"><label class="form-label">Canvas Mode</label><select class="form-select" id="ed-cv-mode"><option value="farbling" ${cv.mode === "farbling" ? "selected" : ""}>farbling</option><option value="native" ${cv.mode === "native" ? "selected" : ""}>native</option></select></div>
+          <div class="form-field"><label class="form-label">Canvas LSB Noise Amplitude</label><input class="form-input" id="ed-cv-lsb" value="${esc(cv.lsb_noise_amplitude)}" /></div>
+          <div class="form-field"><label class="form-label">WebGL Unmasked Vendor</label><input class="form-input" id="ed-gl-vendor" value="${esc(gl.unmasked_vendor)}" /></div>
+          <div class="form-field"><label class="form-label">WebGL Max Texture Size</label><input class="form-input" id="ed-gl-tex" value="${esc(gl.max_texture_size || 16384)}" /></div>
+          <div class="form-field full"><label class="form-label">WebGL Unmasked Renderer</label><input class="form-input" id="ed-gl-renderer" value="${esc(gl.unmasked_renderer)}" style="font-family:var(--font-mono);" /></div>
+          <div class="form-field"><label class="form-label">WebGPU Vendor / Arch</label><div class="form-row-inline"><input class="form-input" id="ed-gpu-vendor" value="${esc(gpu.vendor)}" /><input class="form-input" id="ed-gpu-arch" value="${esc(gpu.architecture)}" /></div></div>
+          <div class="form-field"><label class="form-label">WebGPU Limits Profile</label><input class="form-input" id="ed-gpu-prof" value="${esc(gpu.limits_profile)}" /></div>
+          <div class="form-field"><label class="form-label">Audio Mode / Epsilon</label><div class="form-row-inline"><select class="form-select" id="ed-au-mode"><option value="farbling" ${au.mode === "farbling" ? "selected" : ""}>farbling</option><option value="native" ${au.mode === "native" ? "selected" : ""}>native</option></select><input class="form-input" id="ed-au-eps" value="${esc(au.noise_epsilon)}" /></div></div>
+          <div class="form-field"><label class="form-label">Audio Sample Rate / Channels</label><div class="form-row-inline"><input class="form-input" id="ed-au-rate" value="${esc(au.sample_rate)}" /><input class="form-input" id="ed-au-ch" value="${esc(au.channel_count)}" /></div></div>
+          <div class="form-field"><label class="form-label">Font Pack</label><input class="form-input" id="ed-ft-pack" value="${esc(ft.target_os_font_pack)}" /></div>
+          <div class="form-field"><label class="form-label">Text Metrics Subpixel Jitter</label><input class="form-input" id="ed-ft-jitter" value="${esc(ft.text_metrics_subpixel_jitter)}" /></div>
+          <div class="form-field full"><label class="form-label">Allowed Fonts (comma-separated)</label><input class="form-input" id="ed-ft-allowed" value="${esc((ft.allowed_fonts || []).join(", "))}" /></div>
+          <div class="form-field full"><label class="form-label">Preserved Host CJK Fallback Fonts</label><input class="form-input" id="ed-ft-cjk" value="${esc((ft.host_cjk_fallback_policy?.preserved_cjk_fonts || []).join(", "))}" /></div>
+        </div>
+        <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;">
+          <label class="check-row"><input type="checkbox" id="ed-cv-w" ${cv.sync_workers ? "checked" : ""} /> Sync Workers</label>
+          <label class="check-row"><input type="checkbox" id="ed-cv-i" ${cv.sync_iframes ? "checked" : ""} /> Sync Iframes</label>
+          <label class="check-row"><input type="checkbox" id="ed-gl-read" ${gl.read_pixels_farbling ? "checked" : ""} /> WebGL readPixels Farbling</label>
+          <label class="check-row"><input type="checkbox" id="ed-gpu-en" ${gpu.enabled ? "checked" : ""} /> WebGPU Enabled</label>
+        </div>
+      `;
+    } else if (ed.tab === "locale") {
+      const lt = p.network_and_proxy.locale_and_timezone;
+      const geo = p.network_and_proxy.geolocation;
+      const rtc = p.network_and_proxy.webrtc;
+      tabBody = `
+        <div class="form-grid">
+          <div class="form-field"><label class="form-label">Browser Default Locale (Intl / UI)</label><input class="form-input" id="ed-intl" value="${esc(lt.intl_locale)}" placeholder="en-US / ja-JP / zh-CN" /></div>
+          <div class="form-field"><label class="form-label">Accept-Language Header</label><input class="form-input" id="ed-acclang" value="${esc(lt.accept_language)}" /></div>
+          <div class="form-field full"><label class="form-label">navigator.languages (comma-separated)</label><input class="form-input" id="ed-langs" value="${esc((lt.languages || []).join(", "))}" /></div>
+          <div class="form-field"><label class="form-label">IANA Timezone</label><input class="form-input" id="ed-tz" value="${esc(lt.timezone)}" placeholder="Asia/Tokyo" /></div>
+          <div class="form-field">
+            <label class="form-label">Timezone Enforcement</label>
+            <select class="form-select" id="ed-tz-enf">
+              <option value="env_and_icu_flag" ${lt.timezone_enforcement === "env_and_icu_flag" ? "selected" : ""}>env_and_icu_flag</option>
+              <option value="env_only" ${lt.timezone_enforcement === "env_only" ? "selected" : ""}>env_only</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Geolocation Mode</label>
+            <select class="form-select" id="ed-geo-mode">
+              <option value="auto_from_ip" ${geo.mode === "auto_from_ip" ? "selected" : ""}>auto_from_ip</option>
+              <option value="custom" ${geo.mode === "custom" ? "selected" : ""}>custom</option>
+              <option value="block" ${geo.mode === "block" ? "selected" : ""}>block</option>
+            </select>
+          </div>
+          <div class="form-field"><label class="form-label">Latitude / Longitude / Accuracy (m)</label><div class="form-row-inline"><input class="form-input" id="ed-geo-lat" value="${esc(geo.latitude)}" /><input class="form-input" id="ed-geo-lon" value="${esc(geo.longitude)}" /><input class="form-input" id="ed-geo-acc" value="${esc(geo.accuracy)}" style="width:82px;" /></div></div>
+          <div class="form-field">
+            <label class="form-label">WebRTC Policy</label>
+            <select class="form-select" id="ed-rtc-pol">
+              <option value="disable_non_proxied_udp" ${rtc.ip_handling_policy === "disable_non_proxied_udp" ? "selected" : ""}>disable_non_proxied_udp</option>
+              <option value="default_public_interface_only" ${rtc.ip_handling_policy === "default_public_interface_only" ? "selected" : ""}>default_public_interface_only</option>
+              <option value="default" ${rtc.ip_handling_policy === "default" ? "selected" : ""}>default</option>
+            </select>
+          </div>
+          <div class="form-field"><label class="form-label">Spoofed Public / Local IP</label><div class="form-row-inline"><input class="form-input" id="ed-rtc-pub" value="${esc(rtc.spoofed_public_ip || "")}" placeholder="Auto from IP" /><input class="form-input" id="ed-rtc-loc" value="${esc(rtc.spoofed_local_ip || "")}" placeholder="192.168.1.x" /></div></div>
+        </div>
+        <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;">
+          <label class="check-row"><input type="checkbox" id="ed-tz-auto" ${lt.auto_align_with_exit_ip ? "checked" : ""} /> Auto-align Timezone &amp; Geo with Exit IP</label>
+          <label class="check-row"><input type="checkbox" id="ed-rtc-ice" ${rtc.replace_public_ip_in_ice ? "checked" : ""} /> Replace Public IP in ICE Candidates</label>
+        </div>
+      `;
+    } else if (ed.tab === "json") {
+      tabBody = `<textarea class="form-textarea" id="ed-raw-json" rows="20">${esc(JSON.stringify(p, null, 2))}</textarea>`;
+    }
+
+    const commonPct = Math.round((p.fingerprint_source?.commonness_score || 0.9) * 100);
+    const footer = `
+      <span class="text-muted" style="font-size:11.5px;">Source: ${esc(p.fingerprint_source?.mode || "preset_pool")} · ${esc(t("commonness"))} ${commonPct}%</span>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_cancel"))}</button>
+        <button type="button" class="btn btn-primary" id="ed-submit">${esc(ed.isCreate ? t("btn_create") : t("btn_save"))}</button>
+      </div>
+    `;
+
+    openModal(title, "", genBar + tabsHtml + tabBody, footer);
+
+    $("modal-body").querySelectorAll("[data-ext-url]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternalUrl(a.getAttribute("data-ext-url"));
+      });
+    });
+
+    const autoChk = $("ed-auto-en");
+    if (autoChk) {
+      autoChk.addEventListener("change", () => {
+        $("ed-auto-box").classList.toggle("hidden", !autoChk.checked);
+      });
+    }
+
+    $("ed-provider").addEventListener("change", (e) => {
+      syncCurrentEditorTabToProfile();
+      ed.provider = e.target.value;
+      renderEditorModal();
+    });
+
+    const presetSel = $("ed-preset");
+    if (presetSel) {
+      presetSel.addEventListener("change", async (e) => {
+        syncCurrentEditorTabToProfile();
+        ed.presetId = e.target.value;
+        await triggerGenerateInEditor();
+      });
+    }
+    const osHint = $("ed-target-os-hint");
+    if (osHint) {
+      osHint.addEventListener("change", (e) => {
+        ed.targetOsHint = e.target.value;
+      });
+    }
+
+    $("ed-btn-gen").addEventListener("click", async () => {
+      if (!syncCurrentEditorTabToProfile()) return;
+      await triggerGenerateInEditor();
+    });
+
+    $("ed-btn-seed").addEventListener("click", async () => {
+      if (!syncCurrentEditorTabToProfile()) return;
+      try {
+        const res = await api("/api/v1/fingerprint/seed", { method: "POST" });
+        ed.profile.fingerprint_seed = res.fingerprint_seed;
+        renderEditorModal();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+
+    $("modal-body").querySelectorAll("[data-ed-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!syncCurrentEditorTabToProfile()) return;
+        ed.tab = btn.getAttribute("data-ed-tab");
+        renderEditorModal();
+      });
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+    $("ed-submit").addEventListener("click", submitEditorModal);
+  }
+
+  async function triggerGenerateInEditor() {
+    const ed = state.editor;
+    if (!ed) return;
+    const btn = $("ed-btn-gen");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api("/api/v1/fingerprint/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: ed.provider,
+          preset_id: ed.provider === "preset_pool" ? ed.presetId : "",
+          target_os: ed.provider === "preset_pool" ? "" : ed.targetOsHint,
+        }),
+      });
+      const prev = ed.profile;
+      const gen = res.profile;
+      gen.profile_id = ed.isCreate ? gen.profile_id : prev.profile_id;
+      if (prev.name) gen.name = prev.name;
+      if (prev.group) gen.group = prev.group;
+      if (prev.tags && prev.tags.length) gen.tags = prev.tags;
+      if (prev.notes) gen.notes = prev.notes;
+      if (prev.network_and_proxy?.proxy?.enabled) gen.network_and_proxy.proxy = prev.network_and_proxy.proxy;
+      gen.extension_preset = prev.extension_preset;
+      gen.automation = prev.automation;
+      ed.profile = gen;
+      toast("Fingerprint generated and populated", false);
+      renderEditorModal();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function submitEditorModal() {
+    const ed = state.editor;
+    if (!ed) return;
+    if (!syncCurrentEditorTabToProfile()) return;
+    const p = ed.profile;
+    try {
+      if (ed.isCreate) {
+        const res = await api("/api/v1/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        });
+        state.selectedId = res.profile.profile_id;
+        toast(`Created: ${res.profile.name}`, false);
+      } else {
+        const res = await api(`/api/v1/profiles/${encodeURIComponent(p.profile_id)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        });
+        toast(`Saved: ${res.profile.name}`, false);
+      }
+      closeModal();
+      await refreshData(true);
+    } catch (e) {
+      if (e.data && e.data.validation) {
+        openAuditModal(`Blocked — ${p.name}`, e.data.validation);
+      }
+      toast(e.message, true);
+    }
+  }
+
+  /* ==================== EVENT WIRING ==================== */
+  function wireEvents() {
+    $("select-locale").addEventListener("change", async (e) => {
+      state.locale = e.target.value;
+      renderAll();
+      try {
+        await api("/api/v1/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ locale: state.locale }),
+        });
+      } catch (_) {}
+    });
+
+    $("btn-open-settings").addEventListener("click", openSettingsModal);
+    $("btn-chromium-status").addEventListener("click", openSettingsModal);
+    $("btn-refresh").addEventListener("click", () => refreshData(false));
+    $("btn-stop-all").addEventListener("click", stopAllProfiles);
+    $("btn-import-zip").addEventListener("click", importZip);
+    $("btn-new-profile").addEventListener("click", openCreateProfileModal);
+
+    $("nav-all").addEventListener("click", () => {
+      state.runningOnly = false;
+      state.filterGroup = null;
+      renderAll();
+    });
+    $("nav-running").addEventListener("click", () => {
+      state.runningOnly = true;
+      state.filterGroup = null;
+      renderAll();
+    });
+
+    $("input-search").addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      renderProfileList();
+    });
+
+    document.querySelectorAll("[data-insp-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.inspTab = btn.getAttribute("data-insp-tab");
+        renderInspector();
+      });
+    });
+
+    $("btn-insp-edit").addEventListener("click", () => {
+      const it = getSelectedItem();
+      if (it) openProfileEditorModal(it.profile, false);
+    });
+    $("btn-net-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
+    $("btn-tool-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
+    $("btn-foot-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
+    $("btn-tool-audit").addEventListener("click", () => runAuditFor(getSelectedItem()));
+    $("btn-foot-audit").addEventListener("click", () => runAuditFor(getSelectedItem()));
+    $("btn-tool-cookies").addEventListener("click", () => openCookiesModal(getSelectedItem()));
+    $("btn-tool-automation").addEventListener("click", () => openAutomationModal(getSelectedItem()));
+    $("btn-tool-clone").addEventListener("click", () => cloneProfile(getSelectedItem()));
+    $("btn-tool-export").addEventListener("click", () => exportZip(getSelectedItem()));
+    $("btn-foot-delete").addEventListener("click", () => openDeleteModal(getSelectedItem()));
+
+    $("modal-close").addEventListener("click", closeModal);
+    $("modal-backdrop").addEventListener("click", (e) => {
+      if (e.target === $("modal-backdrop")) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("modal-backdrop").classList.contains("hidden")) {
+        closeModal();
+      }
+    });
+
+    $("fallback-zip-input").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await api("/api/v1/profiles/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/zip" },
+          body: buf,
+        });
+        if (res.profile) state.selectedId = res.profile.profile_id;
+        toast(`Imported: ${res.profile?.name || file.name}`, false);
+        await refreshData(true);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        e.target.value = "";
+      }
+    });
+  }
+
+  async function boot() {
+    wireEvents();
+    try {
+      const [h, presetsRes, listRes] = await Promise.all([
+        api("/api/v1/health"),
+        api("/api/v1/presets"),
+        api("/api/v1/profiles"),
+      ]);
+      state.health = h;
+      state.locale = h.locale || "en-US";
+      state.presets = presetsRes.presets || [];
+      state.profiles = listRes.items || [];
+      if (state.profiles.length > 0) {
+        state.selectedId = state.profiles[0].profile.profile_id;
+      }
+      renderAll();
+    } catch (e) {
+      toast("Failed to connect to KuroMask local API: " + e.message, true);
+    }
+
+    setInterval(() => refreshData(true), 2500);
+  }
+
+  boot();
+})();

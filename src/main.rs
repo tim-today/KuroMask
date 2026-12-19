@@ -84,27 +84,31 @@ fn main() -> Result<()> {
         .enable_all()
         .build()?;
 
-    let api_state = state.clone();
-    let api_addr = listen_addr.clone();
-    tokio_rt.spawn(async move {
-        let app = build_router(api_state);
-        if let Ok(listener) = tokio::net::TcpListener::bind(&api_addr).await {
-            let _ = axum::serve(listener, app).await;
-        }
-    });
-
     if headless {
-        println!(
-            "KuroMask headless L1 control plane listening on http://{}",
-            listen_addr
-        );
-        tokio_rt.block_on(async {
-            let _ = tokio::signal::ctrl_c().await;
-            rt_mgr.stop_all();
-        });
+        let api_state = state.clone();
+        let api_addr = listen_addr.clone();
+        tokio_rt.block_on(async move {
+            let app = build_router(api_state);
+            let listener = tokio::net::TcpListener::bind(&api_addr).await?;
+            println!(
+                "KuroMask headless L1 control plane & Stitch UI listening on http://{}",
+                api_addr
+            );
+            let server = axum::serve(listener, app);
+            tokio::select! {
+                res = server => {
+                    if let Err(e) = res {
+                        eprintln!("server error: {e}");
+                    }
+                }
+                _ = tokio::signal::ctrl_c() => {
+                    rt_mgr.stop_all();
+                }
+            }
+            Ok::<_, anyhow::Error>(())
+        })?;
         return Ok(());
     }
 
-    let handle = tokio_rt.handle().clone();
-    run_native_gui(state, handle)
+    run_native_gui(state, tokio_rt, listen_addr)
 }

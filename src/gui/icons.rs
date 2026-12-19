@@ -1,7 +1,7 @@
 use crate::i18n::{tr, Locale};
-use eframe::egui;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon as TrayIconImg, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tao::window::Icon as TaoWindowIcon;
+use tray_icon::menu::{Menu, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon as TrayIconImg, TrayIcon, TrayIconBuilder};
 
 const APP_ICON_64_PNG: &[u8] = include_bytes!("../../assets/icons/app_icon_64.png");
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../../assets/icons/tray_icon.png");
@@ -13,26 +13,14 @@ fn decode_png_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     Some((rgba.into_raw(), w, h))
 }
 
-/// 加载应用窗口/Dock/任务栏图标。
-pub fn load_window_icon() -> Option<egui::IconData> {
+/// 加载应用窗口/任务栏图标。
+pub fn load_window_icon() -> Option<TaoWindowIcon> {
     let (rgba, width, height) = decode_png_rgba(APP_ICON_64_PNG)?;
-    Some(egui::IconData {
-        rgba,
-        width,
-        height,
-    })
-}
-
-/// 将内嵌的应用图标加载为 egui 纹理，用于在顶栏展示精致的品牌徽标。
-pub fn load_brand_logo_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let (rgba, w, h) = decode_png_rgba(APP_ICON_64_PNG)?;
-    let color_img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-    Some(ctx.load_texture("kuromask_brand_logo", color_img, egui::TextureOptions::LINEAR))
+    TaoWindowIcon::from_rgba(rgba, width, height).ok()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
-    None,
     ShowWindow,
     StopAll,
     Quit,
@@ -41,9 +29,9 @@ pub enum TrayAction {
 /// 跨平台原生系统托盘 / macOS 菜单栏图标控制器。
 pub struct TrayController {
     _tray: TrayIcon,
-    show_id: MenuId,
-    stop_all_id: MenuId,
-    quit_id: MenuId,
+    pub show_id: MenuId,
+    pub stop_all_id: MenuId,
+    pub quit_id: MenuId,
 }
 
 impl TrayController {
@@ -81,24 +69,15 @@ impl TrayController {
         })
     }
 
-    /// 非阻塞轮询托盘点击或菜单事件。
-    pub fn poll_action(&self) -> TrayAction {
-        while let Ok(ev) = MenuEvent::receiver().try_recv() {
-            if ev.id == self.show_id {
-                return TrayAction::ShowWindow;
-            }
-            if ev.id == self.stop_all_id {
-                return TrayAction::StopAll;
-            }
-            if ev.id == self.quit_id {
-                return TrayAction::Quit;
-            }
+    pub fn match_menu_id(&self, id: &MenuId) -> Option<TrayAction> {
+        if id == &self.show_id {
+            Some(TrayAction::ShowWindow)
+        } else if id == &self.stop_all_id {
+            Some(TrayAction::StopAll)
+        } else if id == &self.quit_id {
+            Some(TrayAction::Quit)
+        } else {
+            None
         }
-        while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
-            if matches!(ev, TrayIconEvent::Click { .. } | TrayIconEvent::DoubleClick { .. }) {
-                return TrayAction::ShowWindow;
-            }
-        }
-        TrayAction::None
     }
 }

@@ -1,7 +1,8 @@
 use crate::automation::{AutomationController, RunRequest};
-use crate::config::{AppConfig, ProfileConfig, ProxyConfig};
+use crate::config::{generate_hex_seed, save_app_config, AppConfig, ProfileConfig, ProxyConfig};
 use crate::fingerprint::validator::{validate, ValidationContext};
 use crate::fingerprint::{GenerateOptions, Registry};
+use crate::i18n::Locale;
 use crate::platform::PlatformAdapter;
 use crate::proxy::{apply_preflight_to_profile, run_preflight};
 use crate::runtime::{RuntimeManager, StartOptions};
@@ -19,7 +20,35 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::{Arc, RwLock};
+use tokio::sync::oneshot;
+
+const UI_INDEX_HTML: &str = include_str!("../../assets/ui/index.html");
+const UI_APP_CSS: &str = include_str!("../../assets/ui/app.css");
+const UI_APP_JS: &str = include_str!("../../assets/ui/app.js");
+const APP_ICON_64_PNG: &[u8] = include_bytes!("../../assets/icons/app_icon_64.png");
+
+pub enum UiCommand {
+    PickFile {
+        title: String,
+        filter_name: Option<String>,
+        extensions: Vec<String>,
+        reply: oneshot::Sender<Option<PathBuf>>,
+    },
+    SaveFile {
+        title: String,
+        file_name: String,
+        filter_name: Option<String>,
+        extensions: Vec<String>,
+        reply: oneshot::Sender<Option<PathBuf>>,
+    },
+    LocaleChanged(Locale),
+}
+
+pub type UiBridgeFn = Arc<dyn Fn(UiCommand) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -31,18 +60,60 @@ pub struct AppState {
     pub auto_ctl: Arc<AutomationController>,
 }
 
+#[derive(Clone)]
+struct RouterState {
+    app: AppState,
+    ui_bridge: Option<UiBridgeFn>,
+}
+
+impl axum::extract::FromRef<RouterState> for AppState {
+    fn from_ref(input: &RouterState) -> Self {
+        input.app.clone()
+    }
+}
+
 pub fn build_router(state: AppState) -> Router {
+    build_router_with_ui(state, None)
+}
+
+pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> Router {
+    let rstate = RouterState {
+        app: state,
+        ui_bridge,
+    };
     Router::new()
+        .route("/", get(handle_ui_index))
+        .route("/assets/app.css", get(handle_ui_css))
+        .route("/assets/app.js", get(handle_ui_js))
+        .route("/assets/app_icon.png", get(handle_ui_icon))
         .route("/api/v1/health", get(handle_health))
+        .route(
+            "/api/v1/settings",
+            get(handle_get_settings).put(handle_update_settings),
+        )
+        .route("/api/v1/chromium/detect", post(handle_detect_chromium))
+        .route("/api/v1/open-url", post(handle_open_url))
         .route("/api/v1/presets", get(handle_presets))
         .route("/api/v1/fingerprint/providers", get(handle_providers))
         .route("/api/v1/fingerprint/generate", post(handle_generate_fp))
+        .route("/api/v1/fingerprint/seed", post(handle_regen_seed))
         .route("/api/v1/automation/engines", get(handle_engines))
         .route(
             "/api/v1/profiles",
             get(handle_list_profiles).post(handle_create_profile),
         )
+        .route("/api/v1/profiles/stop-all", post(handle_stop_all))
         .route("/api/v1/profiles/import", post(handle_import_zip))
+        .route("/api/v1/dialog/pick-chromium", post(handle_dialog_pick_chromium))
+        .route("/api/v1/dialog/import-zip", post(handle_dialog_import_zip))
+        .route(
+            "/api/v1/dialog/export-zip/{id}",
+            post(handle_dialog_export_zip),
+        )
+        .route(
+            "/api/v1/dialog/export-cookies/{id}",
+            post(handle_dialog_export_cookies),
+        )
         .route(
             "/api/v1/profiles/{id}",
             get(handle_get_profile)
@@ -70,7 +141,322 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/profiles/{id}/cookies",
             get(handle_export_cookies).post(handle_import_cookies),
         )
-        .with_state(state)
+        .with_state(rstate)
+}
+
+async fn handle_ui_index() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        UI_INDEX_HTML,
+    )
+}
+
+async fn handle_ui_css() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        UI_APP_CSS,
+    )
+}
+
+async fn handle_ui_js() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        UI_APP_JS,
+    )
+}
+
+async fn handle_ui_icon() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "image/png")],
+        APP_ICON_64_PNG,
+    )
+}
+
+async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoResponse {
+    let st = &rst.app;
+    let cfg = st.app_cfg.read().unwrap().clone();
+    let chromium = st.rt_mgr.resolve_chromium_path();
+    Json(json!({
+        "chromium_path": cfg.chromium_path,
+        "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+        "chromium_detected": chromium.is_ok(),
+        "listen_addr": cfg.listen_addr,
+        "data_dir": cfg.data_dir,
+        "locale": cfg.locale,
+        "preflight_timeout_sec": cfg.preflight_timeout_sec,
+        "os": st.adapter.os_name(),
+        "arch": st.adapter.arch_name(),
+        "native_dialogs": rst.ui_bridge.is_some(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct UpdateSettingsReq {
+    chromium_path: Option<String>,
+    locale: Option<String>,
+}
+
+async fn handle_update_settings(
+    State(rst): State<RouterState>,
+    Json(req): Json<UpdateSettingsReq>,
+) -> Response {
+    let st = &rst.app;
+    let mut locale_changed = None;
+    let saved_cfg = {
+        let mut cfg = st.app_cfg.write().unwrap();
+        if let Some(p) = req.chromium_path {
+            cfg.chromium_path = p.trim().to_string();
+        }
+        if let Some(loc) = req.locale {
+            let parsed = Locale::from_code(&loc);
+            if cfg.locale != parsed.code() {
+                cfg.locale = parsed.code().to_string();
+                locale_changed = Some(parsed);
+            }
+        }
+        if let Err(e) = save_app_config(&cfg) {
+            return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
+        cfg.clone()
+    };
+    if let (Some(loc), Some(bridge)) = (locale_changed, &rst.ui_bridge) {
+        bridge(UiCommand::LocaleChanged(loc));
+    }
+    let chromium = st.rt_mgr.resolve_chromium_path();
+    (
+        StatusCode::OK,
+        Json(json!({
+            "chromium_path": saved_cfg.chromium_path,
+            "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+            "chromium_detected": chromium.is_ok(),
+            "locale": saved_cfg.locale,
+        })),
+    )
+        .into_response()
+}
+
+async fn handle_detect_chromium(State(st): State<AppState>) -> Response {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    match st.adapter.detect_chromium(&data_dir) {
+        Ok(p) => (
+            StatusCode::OK,
+            Json(json!({ "detected": true, "path": p.display().to_string() })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::NOT_FOUND, e.to_string()),
+    }
+}
+
+async fn handle_regen_seed() -> impl IntoResponse {
+    Json(json!({ "fingerprint_seed": generate_hex_seed() }))
+}
+
+async fn handle_stop_all(State(st): State<AppState>) -> impl IntoResponse {
+    st.rt_mgr.stop_all();
+    Json(json!({ "ok": true, "running_count": st.rt_mgr.running_count() }))
+}
+
+#[derive(Deserialize)]
+struct OpenUrlReq {
+    url: String,
+}
+
+async fn handle_open_url(Json(req): Json<OpenUrlReq>) -> Response {
+    let url = req.url.trim();
+    if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "Only https:// or local 127.0.0.1 URLs are allowed".into(),
+        );
+    }
+    let res = if cfg!(target_os = "macos") {
+        Command::new("open").arg(url).spawn()
+    } else if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+    } else {
+        Command::new("xdg-open").arg(url).spawn()
+    };
+    match res {
+        Ok(_) => (StatusCode::OK, Json(json!({ "opened": true }))).into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn handle_dialog_pick_chromium(State(rst): State<RouterState>) -> Response {
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::PickFile {
+        title: "Select Chromium / Chrome Executable".into(),
+        filter_name: None,
+        extensions: vec![],
+        reply: tx,
+    });
+    match rx.await {
+        Ok(Some(path)) => (
+            StatusCode::OK,
+            Json(json!({ "cancelled": false, "path": path.display().to_string() })),
+        )
+            .into_response(),
+        Ok(None) => (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog cancelled".into()),
+    }
+}
+
+async fn handle_dialog_import_zip(State(rst): State<RouterState>) -> Response {
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::PickFile {
+        title: "Import KuroMask Profile ZIP".into(),
+        filter_name: Some("ZIP Archive".into()),
+        extensions: vec!["zip".into()],
+        reply: tx,
+    });
+    let path = match rx.await {
+        Ok(Some(p)) => p,
+        Ok(None) => return (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog failed".into()),
+    };
+    let bytes = match fs::read(&path) {
+        Ok(b) => b,
+        Err(e) => return err_json(StatusCode::BAD_REQUEST, e.to_string()),
+    };
+    match rst.app.store.import_zip_bytes(&bytes, false) {
+        Ok(profile) => (
+            StatusCode::CREATED,
+            Json(json!({ "cancelled": false, "profile": profile })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+async fn handle_dialog_export_zip(
+    State(rst): State<RouterState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let st = &rst.app;
+    if st.rt_mgr.status(&id).running {
+        return err_json(
+            StatusCode::CONFLICT,
+            "Stop the running profile before exporting ZIP backup".into(),
+        );
+    }
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let profile_name = st
+        .store
+        .get(&id)
+        .map(|p| p.name)
+        .unwrap_or_else(|_| id.clone());
+    let safe_name: String = profile_name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::SaveFile {
+        title: "Export Profile Backup ZIP".into(),
+        file_name: format!("{}-backup.zip", safe_name),
+        filter_name: Some("ZIP Archive".into()),
+        extensions: vec!["zip".into()],
+        reply: tx,
+    });
+    let dest = match rx.await {
+        Ok(Some(p)) => p,
+        Ok(None) => return (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog failed".into()),
+    };
+    match st.store.export_zip_bytes(&id) {
+        Ok(bytes) => match fs::write(&dest, bytes) {
+            Ok(()) => (
+                StatusCode::OK,
+                Json(json!({ "cancelled": false, "path": dest.display().to_string() })),
+            )
+                .into_response(),
+            Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        },
+        Err(e) => err_json(StatusCode::NOT_FOUND, e.to_string()),
+    }
+}
+
+async fn handle_dialog_export_cookies(
+    State(rst): State<RouterState>,
+    AxumPath(id): AxumPath<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let st = &rst.app;
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let cookies = match st.store.load_profile_cookies(&id) {
+        Ok(c) => c,
+        Err(StoreError::NotFound(_)) => {
+            return err_json(StatusCode::NOT_FOUND, "profile not found".into())
+        }
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let fmt = q
+        .get("format")
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_else(|| "json".to_string());
+    let (ext, content) = if fmt == "netscape" {
+        ("txt", format_netscape_cookies(&cookies))
+    } else {
+        match format_cookie_editor_json(&cookies) {
+            Ok(txt) => ("json", txt),
+            Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
+    };
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::SaveFile {
+        title: "Export Profile Cookies".into(),
+        file_name: format!("{}-cookies.{}", id, ext),
+        filter_name: Some(if ext == "txt" { "Netscape Cookies" } else { "JSON" }.into()),
+        extensions: vec![ext.into()],
+        reply: tx,
+    });
+    let dest = match rx.await {
+        Ok(Some(p)) => p,
+        Ok(None) => return (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog failed".into()),
+    };
+    match fs::write(&dest, content) {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({ "cancelled": false, "path": dest.display().to_string() })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
 }
 
 async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {

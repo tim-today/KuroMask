@@ -530,4 +530,42 @@ async fn test_l1_rest_api_flow() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
+
+    // 5. Embedded Stitch UI & Settings routes
+    for uri in ["/", "/assets/app.css", "/assets/app.js", "/assets/app_icon.png"] {
+        let resp = app
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "failed URI: {uri}");
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        assert!(!bytes.is_empty());
+        if !uri.ends_with(".png") {
+            let txt = String::from_utf8_lossy(&bytes);
+            assert!(!txt.contains("养号"));
+            assert!(!txt.contains("cdn.tailwindcss.com"));
+            assert!(!txt.contains("fonts.googleapis.com"));
+        }
+    }
+
+    let resp = app
+        .clone()
+        .oneshot(Request::builder().uri("/api/v1/settings").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/profiles/stop-all")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
 }

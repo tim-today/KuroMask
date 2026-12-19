@@ -5,10 +5,10 @@ edition = "2021"
 description = "KuroMask - Cross-platform multi-fingerprint, multi-profile isolated browser workspace manager with native GUI and i18n"
 
 [dependencies]
-eframe = { version = "0.31", default-features = true }
-egui_extras = "0.31"
+tao = "0.37"
+wry = "0.57"
 rfd = "0.15"
-tray-icon = "0.20"
+tray-icon = "0.26"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal"] }
 axum = "0.8"
