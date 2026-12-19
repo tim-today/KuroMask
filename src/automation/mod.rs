@@ -130,6 +130,11 @@ impl AutomationController {
                 .unwrap_or(30)
         };
 
+        let default_py = if cfg!(target_os = "windows") {
+            "python"
+        } else {
+            "python3"
+        };
         let python_bin = cfg
             .automation
             .engine_options
@@ -137,7 +142,7 @@ impl AutomationController {
             .map(|o| o.python_bin.trim().to_string())
             .filter(|s| !s.is_empty())
             .or_else(|| env::var("KUROMASK_PYTHON").ok())
-            .unwrap_or_else(|| "python3".to_string());
+            .unwrap_or_else(|| default_py.to_string());
 
         let cdp_url = format!("http://127.0.0.1:{}", cdp_port);
         let mut cmd = Command::new(&python_bin);

@@ -40,7 +40,12 @@ pub struct Registry {
 impl Registry {
     pub fn new(custom_presets_dir: Option<&Path>, base_dir: Option<&Path>) -> Result<Self> {
         let presets = PresetPoolProvider::new(custom_presets_dir)?;
-        let python_bin = env::var("KUROMASK_PYTHON").unwrap_or_else(|_| "python3".to_string());
+        let default_py = if cfg!(target_os = "windows") {
+            "python"
+        } else {
+            "python3"
+        };
+        let python_bin = env::var("KUROMASK_PYTHON").unwrap_or_else(|_| default_py.to_string());
 
         let browserforge = ExternalProvider::new(ExternalProviderConfig {
             name: "browserforge".to_string(),

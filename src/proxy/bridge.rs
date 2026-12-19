@@ -402,9 +402,9 @@ async fn dial_upstream_https_connect(
 
     let mut root_store = rustls::RootCertStore::empty();
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::aws_lc_rs::default_provider(),
-    ))
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
     .with_safe_default_protocol_versions()?
     .with_root_certificates(root_store)
     .with_no_client_auth();

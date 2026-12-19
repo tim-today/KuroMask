@@ -355,7 +355,11 @@ fn default_cdp_host() -> String {
     "127.0.0.1".to_string()
 }
 fn default_python() -> String {
-    "python3".to_string()
+    if cfg!(target_os = "windows") {
+        "python".to_string()
+    } else {
+        "python3".to_string()
+    }
 }
 fn default_timeout() -> u64 {
     30
