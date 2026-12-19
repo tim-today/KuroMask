@@ -1,0 +1,533 @@
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use base64::Engine;
+use kuromask::api::{build_router, AppState};
+use kuromask::automation::{AutomationController, RunRequest};
+use kuromask::config::{AppConfig, ProfileConfig, ProxyConfig};
+use kuromask::extension::ExtensionManager;
+use kuromask::fingerprint::validator::{validate, Severity, ValidationContext};
+use kuromask::fingerprint::{GenerateOptions, Registry};
+use kuromask::i18n::{tr, Locale};
+use kuromask::platform::locks::clean_chromium_locks;
+use kuromask::platform::new_adapter;
+use kuromask::proxy::bridge::dial_upstream;
+use kuromask::proxy::{apply_preflight_to_profile, run_preflight, ProxyBridge};
+use kuromask::runtime::launcher::build_launch_plan;
+use kuromask::runtime::{RuntimeManager, SessionStatus};
+use kuromask::storage::cookies::{
+    format_netscape_cookies, parse_cookie_editor_json, parse_netscape_cookies,
+};
+use kuromask::storage::Store;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, RwLock};
+use tempfile::tempdir;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+
+#[test]
+fn test_i18n_locales_clean() {
+    for loc in Locale::ALL {
+        let t = tr(loc);
+        assert!(!t.app_title.is_empty());
+        assert!(!t.app_subtitle.is_empty());
+        assert!(!t.app_title.contains("养号"));
+        assert!(!t.app_subtitle.contains("养号"));
+    }
+    assert_eq!(Locale::from_code("en-US"), Locale::EnUs);
+    assert_eq!(Locale::from_code("ja-JP"), Locale::JaJp);
+    assert_eq!(Locale::from_code("zh-CN"), Locale::ZhCn);
+    assert_eq!(Locale::from_code(""), Locale::EnUs);
+    let def_cfg = AppConfig::default_with_dir(std::path::PathBuf::from("/tmp/km_test"));
+    assert_eq!(def_cfg.locale, "en-US");
+}
+
+#[tokio::test]
+async fn test_validator_presets_and_external_providers() {
+    let reg = Registry::new(None, None).unwrap();
+    let host_cjk = vec!["PingFang SC".to_string(), "Hiragino Sans GB".to_string()];
+
+    // Preset pool + R01~R16 checks
+    let cfg = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "US-Work-01".into(),
+                preset_id: "macos14_m2_chrome131_1440x900".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: host_cjk.clone(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let rep = validate(
+        &cfg,
+        &ValidationContext {
+            host_os: "macos",
+            host_cjk_fonts: &host_cjk,
+            ..Default::default()
+        },
+    );
+    assert!(rep.valid && !rep.blocked, "issues: {:?}", rep.issues);
+
+    // R03: macOS Direct3D must block
+    let mut bad_gpu = cfg.clone();
+    bad_gpu.graphics.webgl.unmasked_renderer = "ANGLE (NVIDIA, Direct3D11 vs_5_0, D3D11)".into();
+    let r = validate(
+        &bad_gpu,
+        &ValidationContext {
+            host_os: "macos",
+            host_cjk_fonts: &host_cjk,
+            ..Default::default()
+        },
+    );
+    assert!(r
+        .issues
+        .iter()
+        .any(|i| i.rule_id == "R03" && i.severity == Severity::Block));
+
+    // R08: Duplicate seed must block
+    let mut seeds = HashMap::new();
+    seeds.insert(cfg.fingerprint_seed.clone(), "km_other_001".to_string());
+    let r = validate(
+        &cfg,
+        &ValidationContext {
+            host_os: "macos",
+            host_cjk_fonts: &host_cjk,
+            existing_seeds: Some(&seeds),
+            ..Default::default()
+        },
+    );
+    assert!(r
+        .issues
+        .iter()
+        .any(|i| i.rule_id == "R08" && i.severity == Severity::Block));
+
+    // R14: Unexpected remote-debugging-port in manual mode must block
+    let bad_args = vec!["--remote-debugging-port=9222".to_string()];
+    let r = validate(
+        &cfg,
+        &ValidationContext {
+            host_os: "macos",
+            host_cjk_fonts: &host_cjk,
+            launch_args: &bad_args,
+            ..Default::default()
+        },
+    );
+    assert!(r
+        .issues
+        .iter()
+        .any(|i| i.rule_id == "R14" && i.severity == Severity::Block));
+
+    // External providers (browserforge / fpgen)
+    for mode in ["browserforge", "fpgen"] {
+        for os_name in ["macos", "windows"] {
+            let g = reg
+                .generate(
+                    mode,
+                    &GenerateOptions {
+                        target_os: os_name.into(),
+                        host_os: "macos".into(),
+                        host_cjk_fonts: host_cjk.clone(),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            let vr = validate(
+                &g,
+                &ValidationContext {
+                    host_os: "macos",
+                    host_cjk_fonts: &host_cjk,
+                    ..Default::default()
+                },
+            );
+            assert!(
+                vr.valid && !vr.blocked,
+                "mode={mode} os={os_name} issues={:?}",
+                vr.issues
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_storage_clone_zip_cookies_and_locks() {
+    let tmp = tempdir().unwrap();
+    let store = Store::new(tmp.path().to_path_buf()).unwrap();
+    let reg = Registry::new(None, None).unwrap();
+    let cfg = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "Workspace-A".into(),
+                group: "Team-A".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: vec!["PingFang SC".into(), "Hiragino Sans GB".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let created = store.create(&cfg).unwrap();
+    let ud = store.resolve_user_data_dir(&created).unwrap();
+    std::fs::write(ud.join("Preferences"), r#"{"ok":true}"#).unwrap();
+    std::fs::write(ud.join("SingletonLock"), "stale").unwrap();
+
+    let cleaned = clean_chromium_locks(&ud).unwrap();
+    assert_eq!(cleaned, vec!["SingletonLock".to_string()]);
+
+    let cloned = store.clone_profile(&created.profile_id, Some("Workspace-B")).unwrap();
+    assert_ne!(cloned.profile_id, created.profile_id);
+    assert_ne!(cloned.fingerprint_seed, created.fingerprint_seed);
+    assert_ne!(cloned.storage.user_data_dir_rel, created.storage.user_data_dir_rel);
+
+    // Cookies roundtrip
+    let sample = r#"[{"domain":".example.com","name":"sid","value":"v123","path":"/","secure":true,"httpOnly":true,"hostOnly":false,"expirationDate":1893456000}]"#;
+    let parsed = parse_cookie_editor_json(sample).unwrap();
+    let ns = format_netscape_cookies(&parsed);
+    let reparsed = parse_netscape_cookies(&ns).unwrap();
+    assert_eq!(reparsed.len(), 1);
+    assert!(reparsed[0].http_only);
+    assert_eq!(reparsed[0].value, "v123");
+    assert_eq!(
+        store
+            .save_profile_cookies(&created.profile_id, reparsed, true)
+            .unwrap(),
+        1
+    );
+
+    // ZIP backup export & import
+    let zip_bytes = store.export_zip_bytes(&created.profile_id).unwrap();
+    let imported = store.import_zip_bytes(&zip_bytes, true).unwrap();
+    assert_ne!(imported.profile_id, created.profile_id);
+    assert_ne!(imported.fingerprint_seed, created.fingerprint_seed);
+    let imp_ud = store.resolve_user_data_dir(&imported).unwrap();
+    assert!(imp_ud.join("Preferences").is_file());
+}
+
+#[tokio::test]
+async fn test_launcher_purity_and_automation_guard() {
+    let reg = Registry::new(None, None).unwrap();
+    let mut cfg = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "Manual-Profile".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: vec!["PingFang SC".into(), "Hiragino Sans GB".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    cfg.network_and_proxy.proxy.enabled = true;
+    cfg.network_and_proxy.proxy.protocol = "socks5".into();
+    cfg.network_and_proxy.proxy.host = "10.0.0.1".into();
+    cfg.network_and_proxy.proxy.port = 1080;
+
+    let plan = build_launch_plan(
+        &cfg,
+        Path::new("/tmp/ud"),
+        Path::new("/tmp/fp.json"),
+        Some("127.0.0.1:41234"),
+        &[Path::new("/tmp/ext").to_path_buf()],
+    )
+    .unwrap();
+    assert_eq!(plan.cdp_port, 0);
+    let joined = plan.args.join(" ");
+    assert!(!joined.contains("--remote-debugging"));
+    assert!(!joined.contains("--enable-automation"));
+    assert!(joined.contains("--proxy-server=socks5://127.0.0.1:41234"));
+    assert!(joined.contains("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"));
+
+    // Guard check
+    let auto_ctl = AutomationController::new(None);
+    assert_eq!(auto_ctl.list_engines().len(), 3);
+    let res = auto_ctl
+        .run(
+            &cfg,
+            &SessionStatus {
+                profile_id: cfg.profile_id.clone(),
+                running: true,
+                pid: Some(1234),
+                started_at: String::new(),
+                proxy_bridge_addr: String::new(),
+                automation_mode: false,
+                automation_engine: String::new(),
+                cdp_port: Some(9222),
+                cdp_endpoint: String::new(),
+                cleaned_locks: vec![],
+                preflight: None,
+                validation: None,
+            },
+            &RunRequest::default(),
+        )
+        .await;
+    assert!(res.is_err());
+
+    cfg.automation.enabled = true;
+    let auto_plan = build_launch_plan(
+        &cfg,
+        Path::new("/tmp/ud"),
+        Path::new("/tmp/fp.json"),
+        None,
+        &[],
+    )
+    .unwrap();
+    assert!(auto_plan.cdp_port > 0);
+    assert!(auto_plan
+        .args
+        .iter()
+        .any(|a| a == "--remote-debugging-address=127.0.0.1"));
+
+    // Verify Default/Preferences locale sync preserves existing keys and writes ja-JP
+    let tmp = tempdir().unwrap();
+    let def_dir = tmp.path().join("Default");
+    std::fs::create_dir_all(&def_dir).unwrap();
+    std::fs::write(def_dir.join("Preferences"), r#"{"bookmark_bar":{"show_on_all_tabs":true}}"#).unwrap();
+    cfg.network_and_proxy.locale_and_timezone.intl_locale = "ja-JP".into();
+    cfg.network_and_proxy.locale_and_timezone.languages = vec!["ja-JP".into(), "ja".into(), "en-US".into()];
+    kuromask::runtime::launcher::sync_chromium_preferences_locale(tmp.path(), &cfg).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(def_dir.join("Preferences")).unwrap()).unwrap();
+    assert_eq!(saved["intl"]["accept_languages"], "ja-JP,ja,en-US");
+    assert_eq!(saved["bookmark_bar"]["show_on_all_tabs"], true);
+}
+
+#[tokio::test]
+async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
+    // Local Echo target
+    let echo_ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let echo_addr = echo_ln.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = echo_ln.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 1024];
+                if let Ok(n) = s.read(&mut buf).await {
+                    let _ = s.write_all(&buf[..n]).await;
+                }
+            });
+        }
+    });
+
+    // Mock upstream authenticated HTTP CONNECT proxy
+    let http_up = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let http_up_addr = http_up.local_addr().unwrap();
+    let want_auth = format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode("u1:p1")
+    );
+    tokio::spawn(async move {
+        while let Ok((s, _)) = http_up.accept().await {
+            let want = want_auth.clone();
+            tokio::spawn(async move {
+                let mut br = BufReader::new(s);
+                let mut line = String::new();
+                if br.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let target = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                let mut authed = false;
+                loop {
+                    let mut h = String::new();
+                    let n = br.read_line(&mut h).await.unwrap_or(0);
+                    if n == 0 || h == "\r\n" || h == "\n" {
+                        break;
+                    }
+                    if h.to_ascii_lowercase().starts_with("proxy-authorization:")
+                        && h.contains(&want)
+                    {
+                        authed = true;
+                    }
+                }
+                let mut c = br.into_inner();
+                if !authed {
+                    let _ = c
+                        .write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+                        .await;
+                    return;
+                }
+                if let Ok(mut dst) = tokio::net::TcpStream::connect(&target).await {
+                    let _ = c
+                        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        .await;
+                    let _ = tokio::io::copy_bidirectional(&mut c, &mut dst).await;
+                }
+            });
+        }
+    });
+
+    // Bridge -> Authenticated HTTP CONNECT -> Echo
+    let bridge = ProxyBridge::start(ProxyConfig {
+        enabled: true,
+        protocol: "http".into(),
+        host: "127.0.0.1".into(),
+        port: http_up_addr.port(),
+        username: "u1".into(),
+        password: "p1".into(),
+        local_bridge_enabled: true,
+        tls_mitm_forbidden: true,
+        remote_dns: true,
+    })
+    .await
+    .unwrap();
+
+    // Connect as local no-auth SOCKS5 client (like Chromium)
+    let mut stream = dial_upstream(
+        &ProxyConfig {
+            enabled: true,
+            protocol: "socks5".into(),
+            host: "127.0.0.1".into(),
+            port: bridge.port(),
+            username: String::new(),
+            password: String::new(),
+            local_bridge_enabled: true,
+            tls_mitm_forbidden: true,
+            remote_dns: true,
+        },
+        "127.0.0.1",
+        echo_addr.port(),
+    )
+    .await
+    .unwrap();
+
+    stream.write_all(b"rust-zero-mitm").await.unwrap();
+    let mut out = [0u8; 14];
+    stream.read_exact(&mut out).await.unwrap();
+    assert_eq!(&out, b"rust-zero-mitm");
+
+    // Mock GeoIP preflight test
+    let geo_ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let geo_addr = geo_ln.local_addr().unwrap();
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = geo_ln.accept().await {
+            let mut req_buf = [0u8; 512];
+            let _ = s.read(&mut req_buf).await;
+            let body = r#"{"ip":"198.51.100.77","country":"JP","region":"Tokyo","city":"Minato","org":"NTT","timezone":"Asia/Tokyo","loc":"35.65,139.74"}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let mut pf = run_preflight(
+        &ProxyConfig {
+            enabled: false,
+            protocol: "direct".into(),
+            host: String::new(),
+            port: 0,
+            username: String::new(),
+            password: String::new(),
+            local_bridge_enabled: true,
+            tls_mitm_forbidden: true,
+            remote_dns: true,
+        },
+        &[format!("http://{}/json", geo_addr)],
+        5,
+    )
+    .await
+    .unwrap();
+    assert_eq!(pf.exit_ip, "198.51.100.77");
+    assert_eq!(pf.timezone, "Asia/Tokyo");
+
+    let reg = Registry::new(None, None).unwrap();
+    let mut cfg = reg
+        .generate("preset_pool", &GenerateOptions::default())
+        .await
+        .unwrap();
+    apply_preflight_to_profile(&mut cfg, &mut pf);
+    assert_eq!(cfg.network_and_proxy.locale_and_timezone.timezone, "Asia/Tokyo");
+    assert_eq!(cfg.network_and_proxy.webrtc.spoofed_public_ip, "198.51.100.77");
+}
+
+#[tokio::test]
+async fn test_l1_rest_api_flow() {
+    let tmp = tempdir().unwrap();
+    let data_dir = tmp.path().to_path_buf();
+    let adapter: Arc<dyn kuromask::platform::PlatformAdapter> = Arc::from(new_adapter());
+    let app_cfg = Arc::new(RwLock::new(AppConfig::default_with_dir(data_dir.clone())));
+    let store = Arc::new(Store::new(data_dir.clone()).unwrap());
+    let ext_mgr = Arc::new(ExtensionManager::new(data_dir.clone()).unwrap());
+    let fp_reg = Arc::new(Registry::new(None, None).unwrap());
+    let auto_ctl = Arc::new(AutomationController::new(None));
+    let rt_mgr = Arc::new(RuntimeManager::new(
+        Arc::clone(&app_cfg),
+        Arc::clone(&adapter),
+        Arc::clone(&store),
+        Arc::clone(&ext_mgr),
+    ));
+
+    let app = build_router(AppState {
+        app_cfg,
+        adapter,
+        store,
+        fp_reg,
+        rt_mgr,
+        auto_ctl,
+    });
+
+    // 1. Health
+    let resp = app
+        .clone()
+        .oneshot(Request::builder().uri("/api/v1/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // 2. Create Profile
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/profiles")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"provider":"preset_pool","preset_id":"macos14_m2_chrome131_1440x900","name":"Studio-US-01","group":"US"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let created: ProfileConfig = serde_json::from_value(v["profile"].clone()).unwrap();
+
+    // 3. Automation run must be 403 while automation.enabled=false
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/profiles/{}/automation/run", created.profile_id))
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"action":"probe_stealth"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 4. Validate
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/profiles/{}/validate", created.profile_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}

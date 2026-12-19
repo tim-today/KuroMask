@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "km_us_shop_001",
+  "name": "美区隔离工作区-01",
+  "group": "US-Main",
+  "tags": ["us-west", "macos-arm64", "isolated"],
+  "notes": "住宅静态 SOCKS5 节点，日常手动切换使用，不开启自动化 API",
+  "created_at": "2026-12-20T01:20:00+08:00",
+  "updated_at": "2026-12-20T01:20:00+08:00",
+  "fingerprint_seed": "9f4b8c2a71d0e53f1a6b4e9c8203d751",
+  "farbling_scope": "seed_plus_etld1",
+  "fingerprint_source": {
+    "mode": "preset_pool",
+    "preset_id": "macos14_m2_chrome131_2560x1600",
+    "generator_version": "preset-pool-v1.0",
+    "commonness_score": 0.89,
+    "consistency_checked_at": "2026-12-20T01:20:00+08:00"
+  },
+  "os_and_ua": {
+    "target_os": "macos",
+    "os_version": "14.6.1",
+    "arch": "arm",
+    "bitness": "64",
+    "browser_version": "131.0.6778.140",
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "navigator_platform": "MacIntel",
+    "client_hints": {
+      "brands": [
+        { "brand": "Google Chrome", "version": "131" },
+        { "brand": "Chromium", "version": "131" },
+        { "brand": "Not_A Brand", "version": "24" }
+      ],
+      "full_version_list": [
+        { "brand": "Google Chrome", "version": "131.0.6778.140" },
+        { "brand": "Chromium", "version": "131.0.6778.140" },
+        { "brand": "Not_A Brand", "version": "24.0.0.0" }
+      ],
+      "mobile": false,
+      "model": "",
+      "platform": "macOS",
+      "platform_version": "14.6.1",
+      "architecture": "arm",
+      "bitness": "64",
+      "wow64": false,
+      "form_factors": ["Desktop"]
+    }
+  },
+  "hardware": {
+    "hardware_concurrency": 8,
+    "device_memory": 8,
+    "max_touch_points": 0
+  },
+  "screen": {
+    "width": 1440,
+    "height": 900,
+    "avail_width": 1440,
+    "avail_height": 847,
+    "avail_left": 0,
+    "avail_top": 25,
+    "color_depth": 30,
+    "pixel_depth": 30,
+    "device_scale_factor": 2,
+    "initial_window_width": 1280,
+    "initial_window_height": 800
+  },
+  "graphics": {
+    "canvas": {
+      "mode": "farbling",
+      "lsb_noise_amplitude": 1,
+      "sync_workers": true,
+      "sync_iframes": true,
+      "apis": ["toDataURL", "toBlob", "getImageData", "offscreenCanvas"]
+    },
+    "webgl": {
+      "mode": "spoof",
+      "unmasked_vendor": "Google Inc. (Apple)",
+      "unmasked_renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+      "version": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+      "shading_language_version": "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)",
+      "extensions": [
+        "ANGLE_instanced_arrays",
+        "EXT_blend_minmax",
+        "EXT_color_buffer_half_float",
+        "EXT_float_blend",
+        "EXT_frag_depth",
+        "EXT_shader_texture_lod",
+        "EXT_texture_compression_bptc",
+        "EXT_texture_compression_rgtc",
+        "EXT_texture_filter_anisotropic",
+        "OES_element_index_uint",
+        "OES_standard_derivatives",
+        "OES_texture_float",
+        "OES_texture_float_linear",
+        "OES_vertex_array_object",
+        "WEBGL_color_buffer_float",
+        "WEBGL_compressed_texture_s3tc",
+        "WEBGL_debug_renderer_info",
+        "WEBGL_depth_texture",
+        "WEBGL_lose_context"
+      ],
+      "max_texture_size": 16384,
+      "read_pixels_farbling": true,
+      "parameter_overrides": {
+        "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+        "MAX_VIEWPORT_DIMS": [16384, 16384]
+      }
+    },
+    "webgpu": {
+      "enabled": true,
+      "vendor": "apple",
+      "architecture": "metal-3",
+      "device": "",
+      "description": "",
+      "limits_profile": "apple_metal"
+    }
+  },
+  "audio": {
+    "mode": "farbling",
+    "sample_rate": 48000,
+    "channel_count": 2,
+    "noise_epsilon": 1e-6
+  },
+  "fonts": {
+    "mode": "os_allowlist_farbling",
+    "target_os_font_pack": "macos_sonoma",
+    "allowed_fonts": [
+      "SF Pro Text",
+      "SF Pro Display",
+      "Helvetica Neue",
+      "Helvetica",
+      "Arial",
+      "Times New Roman",
+      "Courier New",
+      "Menlo",
+      "Monaco",
+      "Georgia",
+      "Verdana",
+      "Trebuchet MS",
+      "Apple Color Emoji"
+    ],
+    "host_cjk_fallback_policy": {
+      "enabled": true,
+      "detected_host_os": "macos",
+      "preserved_cjk_fonts": ["PingFang SC", "Hiragino Sans GB"]
+    },
+    "text_metrics_subpixel_jitter": 0.005
+  },
+  "network_and_proxy": {
+    "proxy": {
+      "enabled": true,
+      "protocol": "socks5",
+      "host": "203.0.113.42",
+      "port": 10808,
+      "username": "res_us_01",
+      "password": "REDACTED_LOCAL_SECRET",
+      "local_bridge_enabled": true,
+      "tls_mitm_forbidden": true,
+      "remote_dns": true
+    },
+    "ip_preflight": {
+      "enabled": true,
+      "block_on_proxy_error": true,
+      "block_on_mismatch": true,
+      "probe_endpoints": [
+        "https://ipinfo.io/json",
+        "https://api.ip.sb/geoip"
+      ],
+      "last_exit_ip": "198.51.100.24",
+      "last_country_code": "US",
+      "last_region": "California",
+      "last_city": "Los Angeles",
+      "last_isp": "AT&T Services, Inc.",
+      "last_checked_at": "2026-12-20T01:19:45+08:00"
+    },
+    "locale_and_timezone": {
+      "auto_align_with_exit_ip": true,
+      "timezone": "America/Los_Angeles",
+      "timezone_enforcement": "env_and_icu_flag",
+      "accept_language": "en-US,en;q=0.9",
+      "languages": ["en-US", "en"],
+      "intl_locale": "en-US"
+    },
+    "geolocation": {
+      "mode": "auto_from_ip",
+      "latitude": 34.0522,
+      "longitude": -118.2437,
+      "accuracy": 150
+    },
+    "webrtc": {
+      "policy": "disable_non_proxied_udp",
+      "replace_ice_candidate_ip": true,
+      "spoofed_public_ip": "198.51.100.24",
+      "spoofed_local_ip": "192.168.1.108"
+    }
+  },
+  "extension_preset": {
+    "builtin_translate": {
+      "enabled": true,
+      "extension_id": "kuromask-builtin-translate",
+      "name": "KuroMask Built-in Translator",
+      "bundle_rel_path": "extensions/builtin-translate",
+      "profile_override_settings": {
+        "target_lang": "zh-CN",
+        "auto_translate": false,
+        "shortcut": "Alt+T"
+      }
+    },
+    "extra_extensions": [],
+    "anti_detection": {
+      "suppress_dev_mode_banner": true,
+      "block_web_extension_resource_probe": true,
+      "probe_block_allowlist_origins": []
+    }
+  },
+  "automation": {
+    "enabled": false,
+    "engine": "patchright",
+    "cdp_bind_host": "127.0.0.1",
+    "cdp_port": 0,
+    "engine_options": {
+      "python_bin": "python3",
+      "launch_timeout_sec": 30,
+      "headless": false
+    }
+  },
+  "storage": {
+    "user_data_dir_rel": "profiles/km_us_shop_001/user_data",
+    "persist_cookies": true,
+    "persist_passwords": true,
+    "clean_locks_on_start": true
+  }
+}

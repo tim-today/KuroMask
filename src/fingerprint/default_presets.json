@@ -1,0 +1,375 @@
+[
+  {
+    "preset_id": "macos14_m2_chrome131_1440x900",
+    "label": "macOS 14.6 (Apple M2, Chrome 131, Retina 1440x900)",
+    "commonness_score": 0.91,
+    "os_and_ua": {
+      "target_os": "macos",
+      "os_version": "14.6.1",
+      "arch": "arm",
+      "bitness": "64",
+      "browser_version": "131.0.6778.140",
+      "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "navigator_platform": "MacIntel",
+      "client_hints": {
+        "brands": [
+          { "brand": "Google Chrome", "version": "131" },
+          { "brand": "Chromium", "version": "131" },
+          { "brand": "Not_A Brand", "version": "24" }
+        ],
+        "full_version_list": [
+          { "brand": "Google Chrome", "version": "131.0.6778.140" },
+          { "brand": "Chromium", "version": "131.0.6778.140" },
+          { "brand": "Not_A Brand", "version": "24.0.0.0" }
+        ],
+        "mobile": false,
+        "model": "",
+        "platform": "macOS",
+        "platform_version": "14.6.1",
+        "architecture": "arm",
+        "bitness": "64",
+        "wow64": false,
+        "form_factors": ["Desktop"]
+      }
+    },
+    "hardware": {
+      "hardware_concurrency": 8,
+      "device_memory": 8,
+      "max_touch_points": 0
+    },
+    "screen": {
+      "width": 1440,
+      "height": 900,
+      "avail_width": 1440,
+      "avail_height": 847,
+      "avail_left": 0,
+      "avail_top": 25,
+      "color_depth": 30,
+      "pixel_depth": 30,
+      "device_scale_factor": 2,
+      "initial_window_width": 1280,
+      "initial_window_height": 800
+    },
+    "graphics": {
+      "canvas": {
+        "mode": "farbling",
+        "lsb_noise_amplitude": 1,
+        "sync_workers": true,
+        "sync_iframes": true,
+        "apis": ["toDataURL", "toBlob", "getImageData", "offscreenCanvas"]
+      },
+      "webgl": {
+        "mode": "spoof",
+        "unmasked_vendor": "Google Inc. (Apple)",
+        "unmasked_renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+        "version": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+        "shading_language_version": "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)",
+        "extensions": [
+          "ANGLE_instanced_arrays",
+          "EXT_blend_minmax",
+          "EXT_color_buffer_half_float",
+          "EXT_float_blend",
+          "EXT_frag_depth",
+          "EXT_shader_texture_lod",
+          "EXT_texture_compression_bptc",
+          "EXT_texture_compression_rgtc",
+          "EXT_texture_filter_anisotropic",
+          "OES_element_index_uint",
+          "OES_standard_derivatives",
+          "OES_texture_float",
+          "OES_texture_float_linear",
+          "OES_vertex_array_object",
+          "WEBGL_color_buffer_float",
+          "WEBGL_compressed_texture_s3tc",
+          "WEBGL_debug_renderer_info",
+          "WEBGL_depth_texture",
+          "WEBGL_lose_context"
+        ],
+        "max_texture_size": 16384,
+        "read_pixels_farbling": true
+      },
+      "webgpu": {
+        "enabled": true,
+        "vendor": "apple",
+        "architecture": "metal-3",
+        "device": "",
+        "description": "",
+        "limits_profile": "apple_metal"
+      }
+    },
+    "audio": {
+      "mode": "farbling",
+      "sample_rate": 48000,
+      "channel_count": 2,
+      "noise_epsilon": 0.000001
+    },
+    "fonts": {
+      "mode": "os_allowlist_farbling",
+      "target_os_font_pack": "macos_sonoma",
+      "allowed_fonts": [
+        "SF Pro Text",
+        "SF Pro Display",
+        "Helvetica Neue",
+        "Helvetica",
+        "Arial",
+        "Times New Roman",
+        "Courier New",
+        "Menlo",
+        "Monaco",
+        "Georgia",
+        "Verdana",
+        "Trebuchet MS",
+        "Apple Color Emoji"
+      ],
+      "text_metrics_subpixel_jitter": 0.005
+    }
+  },
+  {
+    "preset_id": "win11_rtx3060_chrome131_1920x1080",
+    "label": "Windows 11 (x86_64, RTX 3060, Chrome 131, 1920x1080)",
+    "commonness_score": 0.93,
+    "os_and_ua": {
+      "target_os": "windows",
+      "os_version": "15.0.0",
+      "arch": "x86",
+      "bitness": "64",
+      "browser_version": "131.0.6778.140",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "navigator_platform": "Win32",
+      "client_hints": {
+        "brands": [
+          { "brand": "Google Chrome", "version": "131" },
+          { "brand": "Chromium", "version": "131" },
+          { "brand": "Not_A Brand", "version": "24" }
+        ],
+        "full_version_list": [
+          { "brand": "Google Chrome", "version": "131.0.6778.140" },
+          { "brand": "Chromium", "version": "131.0.6778.140" },
+          { "brand": "Not_A Brand", "version": "24.0.0.0" }
+        ],
+        "mobile": false,
+        "model": "",
+        "platform": "Windows",
+        "platform_version": "15.0.0",
+        "architecture": "x86",
+        "bitness": "64",
+        "wow64": false,
+        "form_factors": ["Desktop"]
+      }
+    },
+    "hardware": {
+      "hardware_concurrency": 12,
+      "device_memory": 8,
+      "max_touch_points": 0
+    },
+    "screen": {
+      "width": 1920,
+      "height": 1080,
+      "avail_width": 1920,
+      "avail_height": 1032,
+      "avail_left": 0,
+      "avail_top": 0,
+      "color_depth": 24,
+      "pixel_depth": 24,
+      "device_scale_factor": 1,
+      "initial_window_width": 1366,
+      "initial_window_height": 860
+    },
+    "graphics": {
+      "canvas": {
+        "mode": "farbling",
+        "lsb_noise_amplitude": 1,
+        "sync_workers": true,
+        "sync_iframes": true,
+        "apis": ["toDataURL", "toBlob", "getImageData", "offscreenCanvas"]
+      },
+      "webgl": {
+        "mode": "spoof",
+        "unmasked_vendor": "Google Inc. (NVIDIA)",
+        "unmasked_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "version": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+        "shading_language_version": "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)",
+        "extensions": [
+          "ANGLE_instanced_arrays",
+          "EXT_blend_minmax",
+          "EXT_color_buffer_half_float",
+          "EXT_float_blend",
+          "EXT_frag_depth",
+          "EXT_shader_texture_lod",
+          "EXT_texture_compression_bptc",
+          "EXT_texture_compression_rgtc",
+          "EXT_texture_filter_anisotropic",
+          "OES_element_index_uint",
+          "OES_standard_derivatives",
+          "OES_texture_float",
+          "OES_texture_float_linear",
+          "OES_vertex_array_object",
+          "WEBGL_color_buffer_float",
+          "WEBGL_compressed_texture_s3tc",
+          "WEBGL_debug_renderer_info",
+          "WEBGL_depth_texture",
+          "WEBGL_lose_context"
+        ],
+        "max_texture_size": 16384,
+        "read_pixels_farbling": true
+      },
+      "webgpu": {
+        "enabled": true,
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "device": "",
+        "description": "",
+        "limits_profile": "d3d12_desktop"
+      }
+    },
+    "audio": {
+      "mode": "farbling",
+      "sample_rate": 48000,
+      "channel_count": 2,
+      "noise_epsilon": 0.000001
+    },
+    "fonts": {
+      "mode": "os_allowlist_farbling",
+      "target_os_font_pack": "windows_11",
+      "allowed_fonts": [
+        "Segoe UI",
+        "Arial",
+        "Calibri",
+        "Cambria",
+        "Consolas",
+        "Courier New",
+        "Georgia",
+        "Tahoma",
+        "Times New Roman",
+        "Trebuchet MS",
+        "Verdana",
+        "Segoe UI Emoji"
+      ],
+      "text_metrics_subpixel_jitter": 0.004
+    }
+  },
+  {
+    "preset_id": "win10_intel_uhd_chrome131_1920x1080",
+    "label": "Windows 10 (x86_64, Intel UHD 630, Chrome 131, 1920x1080)",
+    "commonness_score": 0.88,
+    "os_and_ua": {
+      "target_os": "windows",
+      "os_version": "10.0.0",
+      "arch": "x86",
+      "bitness": "64",
+      "browser_version": "131.0.6778.140",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "navigator_platform": "Win32",
+      "client_hints": {
+        "brands": [
+          { "brand": "Google Chrome", "version": "131" },
+          { "brand": "Chromium", "version": "131" },
+          { "brand": "Not_A Brand", "version": "24" }
+        ],
+        "full_version_list": [
+          { "brand": "Google Chrome", "version": "131.0.6778.140" },
+          { "brand": "Chromium", "version": "131.0.6778.140" },
+          { "brand": "Not_A Brand", "version": "24.0.0.0" }
+        ],
+        "mobile": false,
+        "model": "",
+        "platform": "Windows",
+        "platform_version": "10.0.0",
+        "architecture": "x86",
+        "bitness": "64",
+        "wow64": false,
+        "form_factors": ["Desktop"]
+      }
+    },
+    "hardware": {
+      "hardware_concurrency": 8,
+      "device_memory": 8,
+      "max_touch_points": 0
+    },
+    "screen": {
+      "width": 1920,
+      "height": 1080,
+      "avail_width": 1920,
+      "avail_height": 1040,
+      "avail_left": 0,
+      "avail_top": 0,
+      "color_depth": 24,
+      "pixel_depth": 24,
+      "device_scale_factor": 1.25,
+      "initial_window_width": 1280,
+      "initial_window_height": 800
+    },
+    "graphics": {
+      "canvas": {
+        "mode": "farbling",
+        "lsb_noise_amplitude": 1,
+        "sync_workers": true,
+        "sync_iframes": true,
+        "apis": ["toDataURL", "toBlob", "getImageData", "offscreenCanvas"]
+      },
+      "webgl": {
+        "mode": "spoof",
+        "unmasked_vendor": "Google Inc. (Intel)",
+        "unmasked_renderer": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "version": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+        "shading_language_version": "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)",
+        "extensions": [
+          "ANGLE_instanced_arrays",
+          "EXT_blend_minmax",
+          "EXT_color_buffer_half_float",
+          "EXT_float_blend",
+          "EXT_frag_depth",
+          "EXT_shader_texture_lod",
+          "EXT_texture_compression_bptc",
+          "EXT_texture_compression_rgtc",
+          "EXT_texture_filter_anisotropic",
+          "OES_element_index_uint",
+          "OES_standard_derivatives",
+          "OES_texture_float",
+          "OES_texture_float_linear",
+          "OES_vertex_array_object",
+          "WEBGL_color_buffer_float",
+          "WEBGL_compressed_texture_s3tc",
+          "WEBGL_debug_renderer_info",
+          "WEBGL_depth_texture",
+          "WEBGL_lose_context"
+        ],
+        "max_texture_size": 16384,
+        "read_pixels_farbling": true
+      },
+      "webgpu": {
+        "enabled": true,
+        "vendor": "intel",
+        "architecture": "gen-9",
+        "device": "",
+        "description": "",
+        "limits_profile": "d3d12_desktop"
+      }
+    },
+    "audio": {
+      "mode": "farbling",
+      "sample_rate": 48000,
+      "channel_count": 2,
+      "noise_epsilon": 0.000001
+    },
+    "fonts": {
+      "mode": "os_allowlist_farbling",
+      "target_os_font_pack": "windows_10",
+      "allowed_fonts": [
+        "Segoe UI",
+        "Arial",
+        "Calibri",
+        "Cambria",
+        "Consolas",
+        "Courier New",
+        "Georgia",
+        "Tahoma",
+        "Times New Roman",
+        "Trebuchet MS",
+        "Verdana",
+        "Segoe UI Emoji"
+      ],
+      "text_metrics_subpixel_jitter": 0.004
+    }
+  }
+]

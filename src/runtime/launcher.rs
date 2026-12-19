@@ -1,0 +1,152 @@
+use crate::config::ProfileConfig;
+use anyhow::{anyhow, Result};
+use serde_json::{Map, Value};
+use std::fs;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct LaunchPlan {
+    pub args: Vec<String>,
+    pub cdp_port: u16,
+}
+
+/// 按 Profile 配置构建 Chromium 启动参数。
+/// 硬约束：automation.enabled=false 时严禁出现任何调试端口或自动化标志。
+pub fn build_launch_plan(
+    cfg: &ProfileConfig,
+    user_data_dir: &Path,
+    runtime_fp_path: &Path,
+    proxy_bridge_addr: Option<&str>,
+    extension_dirs: &[PathBuf],
+) -> Result<LaunchPlan> {
+    let mut args = vec![
+        format!("--user-data-dir={}", user_data_dir.display()),
+        "--no-first-run".to_string(),
+        "--no-default-browser-check".to_string(),
+        "--disable-background-networking".to_string(),
+        "--disable-sync".to_string(),
+        "--metrics-recording-only".to_string(),
+        "--password-store=basic".to_string(),
+        format!("--fingerprint-config={}", runtime_fp_path.display()),
+    ];
+
+    let tz = cfg.network_and_proxy.locale_and_timezone.timezone.trim();
+    if !tz.is_empty() {
+        args.push(format!("--timezone={}", tz));
+    }
+    let locale = cfg.network_and_proxy.locale_and_timezone.intl_locale.trim();
+    if !locale.is_empty() {
+        args.push(format!("--lang={}", locale));
+    }
+    let accept_lang = cfg
+        .network_and_proxy
+        .locale_and_timezone
+        .accept_language
+        .trim();
+    if !accept_lang.is_empty() {
+        args.push(format!("--accept-lang={}", accept_lang));
+    }
+    if cfg.screen.initial_window_width > 0 && cfg.screen.initial_window_height > 0 {
+        args.push(format!(
+            "--window-size={},{}",
+            cfg.screen.initial_window_width, cfg.screen.initial_window_height
+        ));
+    }
+
+    if cfg.network_and_proxy.proxy.enabled {
+        if let Some(addr) = proxy_bridge_addr {
+            args.push(format!("--proxy-server=socks5://{}", addr));
+        } else {
+            let px = &cfg.network_and_proxy.proxy;
+            args.push(format!("--proxy-server={}://{}:{}", px.protocol, px.host, px.port));
+        }
+        if cfg.network_and_proxy.proxy.remote_dns {
+            args.push("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".to_string());
+        }
+    }
+
+    let webrtc_pol = cfg.network_and_proxy.webrtc.policy.trim();
+    if !webrtc_pol.is_empty() {
+        args.push(format!("--force-webrtc-ip-handling-policy={}", webrtc_pol));
+    }
+
+    if !extension_dirs.is_empty() {
+        let joined = extension_dirs
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        args.push(format!("--disable-extensions-except={}", joined));
+        args.push(format!("--load-extension={}", joined));
+    }
+
+    let mut cdp_port = 0u16;
+    if cfg.automation.enabled {
+        let port = if cfg.automation.cdp_port > 0 {
+            cfg.automation.cdp_port
+        } else {
+            allocate_loopback_port()?
+        };
+        cdp_port = port;
+        args.push("--remote-debugging-address=127.0.0.1".to_string());
+        args.push(format!("--remote-debugging-port={}", port));
+    } else {
+        for a in &args {
+            let l = a.to_ascii_lowercase();
+            if l.starts_with("--remote-debugging") || l.starts_with("--enable-automation") {
+                return Err(anyhow!(
+                    "purity violation: unexpected automation flag {:?} when automation.enabled=false",
+                    a
+                ));
+            }
+        }
+    }
+
+    Ok(LaunchPlan { args, cdp_port })
+}
+
+fn allocate_loopback_port() -> Result<u16> {
+    let ln = TcpListener::bind("127.0.0.1:0")?;
+    Ok(ln.local_addr()?.port())
+}
+
+/// 启动前将目标语言同步写入 `<user_data_dir>/Default/Preferences`（安全增量合并，不破坏现有书签/扩展），
+/// 确保原生 Chromium 的 HTTP Accept-Language、navigator.languages 与界面首选语言与配置 100% 一致。
+pub fn sync_chromium_preferences_locale(user_data_dir: &Path, cfg: &ProfileConfig) -> Result<()> {
+    let default_dir = user_data_dir.join("Default");
+    fs::create_dir_all(&default_dir)?;
+    let prefs_path = default_dir.join("Preferences");
+
+    let mut root: Map<String, Value> = if prefs_path.is_file() {
+        fs::read_to_string(&prefs_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    } else {
+        Map::new()
+    };
+
+    let lt = &cfg.network_and_proxy.locale_and_timezone;
+    let lang_list = if !lt.languages.is_empty() {
+        lt.languages.join(",")
+    } else if !lt.intl_locale.trim().is_empty() {
+        lt.intl_locale.trim().to_string()
+    } else {
+        return Ok(());
+    };
+
+    let intl_obj = root
+        .entry("intl".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(m) = intl_obj.as_object_mut() {
+        m.insert("accept_languages".to_string(), Value::String(lang_list.clone()));
+        m.insert("selected_languages".to_string(), Value::String(lang_list));
+    }
+
+    let tmp = prefs_path.with_extension("tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(&Value::Object(root))?)?;
+    fs::rename(&tmp, &prefs_path)?;
+    Ok(())
+}

@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "KuroMask Translator",
+  "version": "1.0.0",
+  "description": "Lightweight built-in page & selection translator for KuroMask isolated browser profiles.",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_title": "KuroMask Translator",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

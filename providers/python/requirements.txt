@@ -1,0 +1,10 @@
+# 建议使用国内清华镜像安装：
+# pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r providers/python/requirements.txt
+
+# 概率指纹生成器（可选）
+browserforge>=1.2.3
+
+# L2 页面自动化引擎（按需安装三选一即可）
+patchright>=1.49.0
+nodriver>=0.38
+zendriver>=0.5.0

@@ -1,0 +1,463 @@
+use crate::config::ProxyConfig;
+use anyhow::{anyhow, Context, Result};
+use base64::Engine;
+use rustls::pki_types::ServerName;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+use tokio_rustls::TlsConnector;
+
+/// 纯传输层本地透明认证转发桥（仅绑定 127.0.0.1:<ephemeral_port>）。
+/// 严禁任何 TLS MITM，完整保留 Chromium 原生 BoringSSL TLS（JA3/JA4）与 HTTP/2 指纹。
+pub struct ProxyBridge {
+    addr: SocketAddr,
+    shutdown_tx: Option<oneshot::Sender<()>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl ProxyBridge {
+    pub async fn start(upstream: ProxyConfig) -> Result<Self> {
+        if !upstream.tls_mitm_forbidden {
+            return Err(anyhow!("refusing to start bridge without tls_mitm_forbidden=true"));
+        }
+        if upstream.enabled && (upstream.host.trim().is_empty() || upstream.port == 0) {
+            return Err(anyhow!("upstream proxy host and port are required"));
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .context("bind local loopback proxy bridge")?;
+        let addr = listener.local_addr()?;
+        let (tx, mut rx) = oneshot::channel::<()>();
+        let upstream = Arc::new(upstream);
+
+        let task = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut rx => break,
+                    res = listener.accept() => {
+                        match res {
+                            Ok((stream, _)) => {
+                                let up = Arc::clone(&upstream);
+                                tokio::spawn(async move {
+                                    let _ = handle_client(stream, up).await;
+                                });
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+        });
+
+        Ok(Self {
+            addr,
+            shutdown_tx: Some(tx),
+            task: Some(task),
+        })
+    }
+
+    pub fn addr_string(&self) -> String {
+        self.addr.to_string()
+    }
+
+    pub fn port(&self) -> u16 {
+        self.addr.port()
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(tx) = self.shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(handle) = self.task.take() {
+            handle.abort();
+        }
+    }
+}
+
+impl Drop for ProxyBridge {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+async fn handle_client(stream: TcpStream, upstream: Arc<ProxyConfig>) -> Result<()> {
+    let mut peek = [0u8; 1];
+    if stream.peek(&mut peek).await? == 0 {
+        return Ok(());
+    }
+    if peek[0] == 0x05 {
+        handle_local_socks5(stream, &upstream).await
+    } else {
+        handle_local_http(stream, &upstream).await
+    }
+}
+
+async fn handle_local_socks5(mut client: TcpStream, upstream: &ProxyConfig) -> Result<()> {
+    let mut hdr = [0u8; 2];
+    client.read_exact(&mut hdr).await?;
+    if hdr[0] != 0x05 {
+        return Ok(());
+    }
+    let mut methods = vec![0u8; hdr[1] as usize];
+    client.read_exact(&mut methods).await?;
+    // 仅绑定 127.0.0.1，本地无密握手
+    client.write_all(&[0x05, 0x00]).await?;
+
+    let mut req = [0u8; 4];
+    client.read_exact(&mut req).await?;
+    if req[0] != 0x05 || req[1] != 0x01 {
+        let _ = client
+            .write_all(&[0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+            .await;
+        return Ok(());
+    }
+
+    let target_host = match req[3] {
+        0x01 => {
+            let mut ip = [0u8; 4];
+            client.read_exact(&mut ip).await?;
+            IpAddr::from(ip).to_string()
+        }
+        0x03 => {
+            let len = client.read_u8().await? as usize;
+            let mut domain = vec![0u8; len];
+            client.read_exact(&mut domain).await?;
+            String::from_utf8_lossy(&domain).to_string()
+        }
+        0x04 => {
+            let mut ip = [0u8; 16];
+            client.read_exact(&mut ip).await?;
+            IpAddr::from(ip).to_string()
+        }
+        _ => {
+            let _ = client
+                .write_all(&[0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                .await;
+            return Ok(());
+        }
+    };
+    let target_port = client.read_u16().await?;
+
+    let mut up_stream = match dial_upstream(upstream, &target_host, target_port).await {
+        Ok(s) => s,
+        Err(_) => {
+            let _ = client
+                .write_all(&[0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                .await;
+            return Ok(());
+        }
+    };
+
+    client
+        .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+        .await?;
+    let _ = tokio::io::copy_bidirectional(&mut client, &mut up_stream).await;
+    Ok(())
+}
+
+async fn handle_local_http(client: TcpStream, upstream: &ProxyConfig) -> Result<()> {
+    let mut reader = BufReader::new(client);
+    let mut req_line = String::new();
+    if reader.read_line(&mut req_line).await? == 0 {
+        return Ok(());
+    }
+    let parts: Vec<&str> = req_line.split_whitespace().collect();
+    if parts.len() < 3 {
+        return Ok(());
+    }
+    let method = parts[0];
+    let target = parts[1];
+
+    let mut header_lines = Vec::new();
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).await?;
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        header_lines.push(line);
+    }
+
+    if method.eq_ignore_ascii_case("CONNECT") {
+        let (host, port) = split_host_port(target, 443)?;
+        let mut up_stream = match dial_upstream(upstream, &host, port).await {
+            Ok(s) => s,
+            Err(_) => {
+                let mut c = reader.into_inner();
+                let _ = c.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
+                return Ok(());
+            }
+        };
+        let mut c = reader.into_inner();
+        c.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await?;
+        let _ = tokio::io::copy_bidirectional(&mut c, &mut up_stream).await;
+        return Ok(());
+    }
+
+    // 明文 HTTP 请求转发
+    let parsed_url = reqwest::Url::parse(target).context("parse plain http proxy target")?;
+    let host = parsed_url
+        .host_str()
+        .ok_or_else(|| anyhow!("missing host"))?
+        .to_string();
+    let port = parsed_url.port_or_known_default().unwrap_or(80);
+    let mut up_stream = dial_upstream(upstream, &host, port).await?;
+
+    let path_q = match parsed_url.query() {
+        Some(q) => format!("{}?{}", parsed_url.path(), q),
+        None => parsed_url.path().to_string(),
+    };
+    let mut forward = format!("{} {} HTTP/1.1\r\n", method, path_q);
+    for h in header_lines {
+        let hl = h.to_ascii_lowercase();
+        if hl.starts_with("proxy-connection:") || hl.starts_with("proxy-authorization:") {
+            continue;
+        }
+        forward.push_str(&h);
+    }
+    forward.push_str("\r\n");
+    up_stream.write_all(forward.as_bytes()).await?;
+
+    let mut client = reader.into_inner();
+    let _ = tokio::io::copy_bidirectional(&mut client, &mut up_stream).await;
+    Ok(())
+}
+
+pub trait AsyncStream: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> AsyncStream for T {}
+
+pub async fn dial_upstream(
+    px: &ProxyConfig,
+    target_host: &str,
+    target_port: u16,
+) -> Result<Box<dyn AsyncStream>> {
+    if !px.enabled || px.protocol.is_empty() || px.protocol.eq_ignore_ascii_case("direct") {
+        let s = TcpStream::connect((target_host, target_port)).await?;
+        return Ok(Box::new(s));
+    }
+
+    match px.protocol.to_ascii_lowercase().as_str() {
+        "socks5" => {
+            let s = dial_upstream_socks5(
+                &px.host,
+                px.port,
+                &px.username,
+                &px.password,
+                target_host,
+                target_port,
+            )
+            .await?;
+            Ok(Box::new(s))
+        }
+        "http" => {
+            let s = dial_upstream_http_connect(
+                &px.host,
+                px.port,
+                &px.username,
+                &px.password,
+                target_host,
+                target_port,
+            )
+            .await?;
+            Ok(Box::new(s))
+        }
+        "https" => {
+            dial_upstream_https_connect(
+                &px.host,
+                px.port,
+                &px.username,
+                &px.password,
+                target_host,
+                target_port,
+            )
+            .await
+        }
+        other => Err(anyhow!("unsupported upstream proxy protocol: {}", other)),
+    }
+}
+
+async fn dial_upstream_socks5(
+    proxy_host: &str,
+    proxy_port: u16,
+    user: &str,
+    pass: &str,
+    target_host: &str,
+    target_port: u16,
+) -> Result<TcpStream> {
+    let mut conn = TcpStream::connect((proxy_host, proxy_port))
+        .await
+        .with_context(|| format!("dial socks5 {}:{}", proxy_host, proxy_port))?;
+
+    if !user.is_empty() || !pass.is_empty() {
+        conn.write_all(&[0x05, 0x02, 0x00, 0x02]).await?;
+    } else {
+        conn.write_all(&[0x05, 0x01, 0x00]).await?;
+    }
+    let mut greeting = [0u8; 2];
+    conn.read_exact(&mut greeting).await?;
+    if greeting[0] != 0x05 {
+        return Err(anyhow!("invalid socks5 version: {}", greeting[0]));
+    }
+    match greeting[1] {
+        0x00 => {}
+        0x02 => {
+            if user.len() > 255 || pass.len() > 255 {
+                return Err(anyhow!("socks5 credentials too long"));
+            }
+            let mut auth = Vec::with_capacity(3 + user.len() + pass.len());
+            auth.push(0x01);
+            auth.push(user.len() as u8);
+            auth.extend_from_slice(user.as_bytes());
+            auth.push(pass.len() as u8);
+            auth.extend_from_slice(pass.as_bytes());
+            conn.write_all(&auth).await?;
+            let mut auth_resp = [0u8; 2];
+            conn.read_exact(&mut auth_resp).await?;
+            if auth_resp[1] != 0x00 {
+                return Err(anyhow!("socks5 authentication rejected"));
+            }
+        }
+        other => return Err(anyhow!("unsupported socks5 auth method 0x{:02x}", other)),
+    }
+
+    // 域名优先使用 ATYP=0x03 确保远端 DNS 解析
+    let mut req = vec![0x05, 0x01, 0x00];
+    if let Ok(ip) = target_host.parse::<IpAddr>() {
+        match ip {
+            IpAddr::V4(v4) => {
+                req.push(0x01);
+                req.extend_from_slice(&v4.octets());
+            }
+            IpAddr::V6(v6) => {
+                req.push(0x04);
+                req.extend_from_slice(&v6.octets());
+            }
+        }
+    } else {
+        if target_host.len() > 255 {
+            return Err(anyhow!("target domain exceeds 255 bytes"));
+        }
+        req.push(0x03);
+        req.push(target_host.len() as u8);
+        req.extend_from_slice(target_host.as_bytes());
+    }
+    req.extend_from_slice(&target_port.to_be_bytes());
+    conn.write_all(&req).await?;
+
+    let mut rep = [0u8; 4];
+    conn.read_exact(&mut rep).await?;
+    if rep[0] != 0x05 || rep[1] != 0x00 {
+        return Err(anyhow!("socks5 connect failed code 0x{:02x}", rep[1]));
+    }
+    match rep[3] {
+        0x01 => {
+            let mut skip = [0u8; 6];
+            conn.read_exact(&mut skip).await?;
+        }
+        0x03 => {
+            let l = conn.read_u8().await? as usize;
+            let mut skip = vec![0u8; l + 2];
+            conn.read_exact(&mut skip).await?;
+        }
+        0x04 => {
+            let mut skip = [0u8; 18];
+            conn.read_exact(&mut skip).await?;
+        }
+        other => return Err(anyhow!("invalid socks5 reply atyp 0x{:02x}", other)),
+    }
+    Ok(conn)
+}
+
+async fn dial_upstream_http_connect(
+    proxy_host: &str,
+    proxy_port: u16,
+    user: &str,
+    pass: &str,
+    target_host: &str,
+    target_port: u16,
+) -> Result<TcpStream> {
+    let mut conn = TcpStream::connect((proxy_host, proxy_port))
+        .await
+        .with_context(|| format!("dial http proxy {}:{}", proxy_host, proxy_port))?;
+    http_connect_handshake(&mut conn, user, pass, target_host, target_port).await?;
+    Ok(conn)
+}
+
+async fn dial_upstream_https_connect(
+    proxy_host: &str,
+    proxy_port: u16,
+    user: &str,
+    pass: &str,
+    target_host: &str,
+    target_port: u16,
+) -> Result<Box<dyn AsyncStream>> {
+    let raw = TcpStream::connect((proxy_host, proxy_port))
+        .await
+        .with_context(|| format!("dial https proxy {}:{}", proxy_host, proxy_port))?;
+
+    let mut root_store = rustls::RootCertStore::empty();
+    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()?
+    .with_root_certificates(root_store)
+    .with_no_client_auth();
+    let connector = TlsConnector::from(Arc::new(tls_cfg));
+    let server_name = ServerName::try_from(proxy_host.to_string())
+        .map_err(|_| anyhow!("invalid https proxy server name"))?;
+    let mut tls_stream = connector.connect(server_name, raw).await?;
+    http_connect_handshake(&mut tls_stream, user, pass, target_host, target_port).await?;
+    Ok(Box::new(tls_stream))
+}
+
+async fn http_connect_handshake<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    user: &str,
+    pass: &str,
+    target_host: &str,
+    target_port: u16,
+) -> Result<()> {
+    let target = format!("{}:{}", target_host, target_port);
+    let mut req = format!(
+        "CONNECT {} HTTP/1.1\r\nHost: {}\r\nProxy-Connection: Keep-Alive\r\n",
+        target, target
+    );
+    if !user.is_empty() || !pass.is_empty() {
+        let cred = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:{}", user, pass).as_bytes());
+        req.push_str(&format!("Proxy-Authorization: Basic {}\r\n", cred));
+    }
+    req.push_str("\r\n");
+    stream.write_all(req.as_bytes()).await?;
+
+    let mut buf = Vec::with_capacity(256);
+    let mut b = [0u8; 1];
+    while buf.len() < 8192 {
+        stream.read_exact(&mut b).await?;
+        buf.push(b[0]);
+        if buf.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+    let header_str = String::from_utf8_lossy(&buf);
+    let first_line = header_str.lines().next().unwrap_or("");
+    if !first_line.contains(" 200 ") {
+        return Err(anyhow!("upstream HTTP CONNECT rejected: {}", first_line));
+    }
+    Ok(())
+}
+
+fn split_host_port(target: &str, default_port: u16) -> Result<(String, u16)> {
+    if let Some((h, p)) = target.rsplit_once(':') {
+        if let Ok(port) = p.parse::<u16>() {
+            return Ok((h.trim_matches(|c| c == '[' || c == ']').to_string(), port));
+        }
+    }
+    Ok((target.to_string(), default_port))
+}

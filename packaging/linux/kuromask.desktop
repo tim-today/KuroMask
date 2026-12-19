@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KuroMask
+Comment=Multi-Fingerprint Anti-Association Browser Studio
+Exec=kuromask
+Icon=kuromask
+Terminal=false
+Categories=Network;Utility;

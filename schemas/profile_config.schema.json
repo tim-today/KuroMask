@@ -1,0 +1,691 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kuromask.local/schemas/profile_config.schema.json",
+  "title": "KuroMask Profile Configuration",
+  "description": "KuroMask v1.0 多指纹多 Profile 强防关联浏览器环境配置文件 Schema，供 Rust 控制面校验与 Chromium C++ 补丁层 (--fingerprint-config) 消费。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile_id",
+    "name",
+    "fingerprint_seed",
+    "farbling_scope",
+    "fingerprint_source",
+    "os_and_ua",
+    "hardware",
+    "screen",
+    "graphics",
+    "audio",
+    "fonts",
+    "network_and_proxy",
+    "extension_preset",
+    "automation",
+    "storage"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "profile_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{8,64}$",
+      "description": "全局唯一 Profile 标识符"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "group": {
+      "type": "string",
+      "default": "default",
+      "maxLength": 64
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "notes": {
+      "type": "string",
+      "default": "",
+      "maxLength": 4096
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "fingerprint_seed": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16,64}$",
+      "description": "确定性微扰主种子（Hex 字符串），克隆环境时必须重新生成"
+    },
+    "farbling_scope": {
+      "type": "string",
+      "enum": ["seed_only", "seed_plus_etld1"],
+      "default": "seed_plus_etld1",
+      "description": "微扰哈希域：seed_only 全站一致；seed_plus_etld1 同站点稳定、跨站点隔离"
+    },
+    "fingerprint_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "commonness_score"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["preset_pool", "browserforge", "fpgen", "manual"]
+        },
+        "preset_id": {
+          "type": "string",
+          "description": "当 mode=preset_pool 时对应的真实设备预设 ID"
+        },
+        "generator_version": {
+          "type": "string",
+          "description": "外部生成器版本号（如 browserforge-1.2.x）"
+        },
+        "commonness_score": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "预留真实设备语料库常见度评分（0~1，越高越贴近真实大众设备）"
+        },
+        "consistency_checked_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "os_and_ua": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_os",
+        "os_version",
+        "arch",
+        "bitness",
+        "browser_version",
+        "user_agent",
+        "navigator_platform",
+        "client_hints"
+      ],
+      "properties": {
+        "target_os": {
+          "type": "string",
+          "enum": ["macos", "windows", "linux"]
+        },
+        "os_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "如 macOS 14.6.1 或 Windows 10.0.19045 / 15.0.0"
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["x86", "arm"]
+        },
+        "bitness": {
+          "type": "string",
+          "enum": ["64", "32"]
+        },
+        "browser_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "user_agent": {
+          "type": "string",
+          "minLength": 20
+        },
+        "navigator_platform": {
+          "type": "string",
+          "enum": ["MacIntel", "Win32", "Linux x86_64", "Linux aarch64"]
+        },
+        "client_hints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "brands",
+            "full_version_list",
+            "mobile",
+            "model",
+            "platform",
+            "platform_version",
+            "architecture",
+            "bitness",
+            "wow64"
+          ],
+          "properties": {
+            "brands": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+                "$ref": "#/$defs/brand_version"
+              }
+            },
+            "full_version_list": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+                "$ref": "#/$defs/brand_version"
+              }
+            },
+            "mobile": {
+              "type": "boolean",
+              "const": false
+            },
+            "model": {
+              "type": "string",
+              "default": ""
+            },
+            "platform": {
+              "type": "string",
+              "enum": ["macOS", "Windows", "Linux"]
+            },
+            "platform_version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "architecture": {
+              "type": "string",
+              "enum": ["x86", "arm"]
+            },
+            "bitness": {
+              "type": "string",
+              "enum": ["64", "32"]
+            },
+            "wow64": {
+              "type": "boolean"
+            },
+            "form_factors": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["Desktop"]
+              },
+              "default": ["Desktop"]
+            }
+          }
+        }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hardware_concurrency", "device_memory", "max_touch_points"],
+      "properties": {
+        "hardware_concurrency": {
+          "type": "integer",
+          "enum": [2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32]
+        },
+        "device_memory": {
+          "type": "number",
+          "enum": [0.25, 0.5, 1, 2, 4, 8],
+          "description": "W3C Device Memory API 规范上限为 8"
+        },
+        "max_touch_points": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "avail_width",
+        "avail_height",
+        "avail_left",
+        "avail_top",
+        "color_depth",
+        "pixel_depth",
+        "device_scale_factor",
+        "initial_window_width",
+        "initial_window_height"
+      ],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1024, "maximum": 7680 },
+        "height": { "type": "integer", "minimum": 720, "maximum": 4320 },
+        "avail_width": { "type": "integer", "minimum": 1024, "maximum": 7680 },
+        "avail_height": { "type": "integer", "minimum": 640, "maximum": 4320 },
+        "avail_left": { "type": "integer", "minimum": 0 },
+        "avail_top": { "type": "integer", "minimum": 0 },
+        "color_depth": { "type": "integer", "enum": [24, 30] },
+        "pixel_depth": { "type": "integer", "enum": [24, 30] },
+        "device_scale_factor": { "type": "number", "enum": [1, 1.25, 1.5, 1.75, 2, 2.5, 3] },
+        "initial_window_width": { "type": "integer", "minimum": 800, "maximum": 7680 },
+        "initial_window_height": { "type": "integer", "minimum": 600, "maximum": 4320 }
+      }
+    },
+    "graphics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canvas", "webgl", "webgpu"],
+      "properties": {
+        "canvas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "lsb_noise_amplitude", "sync_workers", "sync_iframes", "apis"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["farbling", "off"]
+            },
+            "lsb_noise_amplitude": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2,
+              "description": "像素通道最低有效位微扰幅度（±1 或 ±2）"
+            },
+            "sync_workers": {
+              "type": "boolean",
+              "description": "强制 Web Worker / Service Worker 与主线程使用相同 seed 微扰"
+            },
+            "sync_iframes": {
+              "type": "boolean",
+              "description": "强制同源/跨源 iframe 与主线程微扰一致"
+            },
+            "apis": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["toDataURL", "toBlob", "getImageData", "offscreenCanvas"]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        },
+        "webgl": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "unmasked_vendor",
+            "unmasked_renderer",
+            "version",
+            "shading_language_version",
+            "extensions",
+            "read_pixels_farbling"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["spoof", "real"]
+            },
+            "unmasked_vendor": { "type": "string", "minLength": 1 },
+            "unmasked_renderer": { "type": "string", "minLength": 1 },
+            "version": { "type": "string", "minLength": 1 },
+            "shading_language_version": { "type": "string", "minLength": 1 },
+            "extensions": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "max_texture_size": {
+              "type": "integer",
+              "enum": [4096, 8192, 16384, 32768]
+            },
+            "read_pixels_farbling": { "type": "boolean" },
+            "parameter_overrides": {
+              "type": "object",
+              "additionalProperties": {
+                "type": ["integer", "number", "string", "array"]
+              }
+            }
+          }
+        },
+        "webgpu": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "vendor", "architecture", "device", "description"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "vendor": { "type": "string" },
+            "architecture": { "type": "string" },
+            "device": { "type": "string" },
+            "description": { "type": "string" },
+            "limits_profile": {
+              "type": "string",
+              "enum": ["default_desktop", "apple_metal", "d3d12_desktop", "vulkan_linux"]
+            }
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "sample_rate", "channel_count", "noise_epsilon"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["farbling", "off"]
+        },
+        "sample_rate": {
+          "type": "integer",
+          "enum": [44100, 48000]
+        },
+        "channel_count": {
+          "type": "integer",
+          "enum": [2, 6]
+        },
+        "noise_epsilon": {
+          "type": "number",
+          "minimum": 1e-8,
+          "maximum": 1e-4,
+          "description": "AudioContext 浮点缓冲微扰量级"
+        }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "target_os_font_pack",
+        "allowed_fonts",
+        "host_cjk_fallback_policy",
+        "text_metrics_subpixel_jitter"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["os_allowlist_farbling", "real"]
+        },
+        "target_os_font_pack": {
+          "type": "string",
+          "enum": ["macos_sonoma", "macos_sequoia", "windows_10", "windows_11", "linux_ubuntu"]
+        },
+        "allowed_fonts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 5,
+          "uniqueItems": true
+        },
+        "host_cjk_fallback_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "detected_host_os", "preserved_cjk_fonts"],
+          "properties": {
+            "enabled": { "type": "boolean", "const": true },
+            "detected_host_os": {
+              "type": "string",
+              "enum": ["macos", "windows", "linux"]
+            },
+            "preserved_cjk_fonts": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1,
+              "description": "宿主机实存 CJK 回退字体：macOS 保留 PingFang SC / Hiragino Sans GB；Windows 保留 Microsoft YaHei / SimSun"
+            }
+          }
+        },
+        "text_metrics_subpixel_jitter": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.05,
+          "description": "measureText / getBoundingClientRect 亚像素确定性微扰上限（px）"
+        }
+      }
+    },
+    "network_and_proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proxy",
+        "ip_preflight",
+        "locale_and_timezone",
+        "geolocation",
+        "webrtc"
+      ],
+      "properties": {
+        "proxy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "protocol",
+            "local_bridge_enabled",
+            "tls_mitm_forbidden",
+            "remote_dns"
+          ],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "protocol": {
+              "type": "string",
+              "enum": ["http", "https", "socks5", "direct"]
+            },
+            "host": { "type": "string" },
+            "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "username": { "type": "string", "default": "" },
+            "password": { "type": "string", "default": "" },
+            "local_bridge_enabled": {
+              "type": "boolean",
+              "description": "启用 Rust 本地透明转发桥 (127.0.0.1:<port>) 解决 SOCKS5/HTTP 账密认证"
+            },
+            "tls_mitm_forbidden": {
+              "type": "boolean",
+              "const": true,
+              "description": "严禁 TLS MITM，完整保留原生 BoringSSL JA3/JA4 与 H2 指纹"
+            },
+            "remote_dns": {
+              "type": "boolean",
+              "description": "确保 DNS 远端解析完全通过代理通道"
+            }
+          }
+        },
+        "ip_preflight": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "block_on_proxy_error", "block_on_mismatch"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "block_on_proxy_error": { "type": "boolean" },
+            "block_on_mismatch": { "type": "boolean" },
+            "probe_endpoints": {
+              "type": "array",
+              "items": { "type": "string", "format": "uri" }
+            },
+            "last_exit_ip": { "type": "string" },
+            "last_country_code": { "type": "string" },
+            "last_region": { "type": "string" },
+            "last_city": { "type": "string" },
+            "last_isp": { "type": "string" },
+            "last_checked_at": { "type": "string", "format": "date-time" }
+          }
+        },
+        "locale_and_timezone": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "auto_align_with_exit_ip",
+            "timezone",
+            "timezone_enforcement",
+            "accept_language",
+            "languages",
+            "intl_locale"
+          ],
+          "properties": {
+            "auto_align_with_exit_ip": { "type": "boolean" },
+            "timezone": {
+              "type": "string",
+              "minLength": 3,
+              "description": "IANA 时区，如 America/Los_Angeles"
+            },
+            "timezone_enforcement": {
+              "type": "string",
+              "enum": ["env_and_icu_flag", "icu_flag_only"],
+              "description": "Windows 下必须由 --timezone / ICU 补丁接管"
+            },
+            "accept_language": { "type": "string", "minLength": 2 },
+            "languages": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "intl_locale": { "type": "string", "minLength": 2 }
+          }
+        },
+        "geolocation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["auto_from_ip", "custom", "block"]
+            },
+            "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+            "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+            "accuracy": { "type": "number", "minimum": 1, "maximum": 50000 }
+          }
+        },
+        "webrtc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["policy", "replace_ice_candidate_ip"],
+          "properties": {
+            "policy": {
+              "type": "string",
+              "enum": ["disable_non_proxied_udp", "default_public_interface_only", "proxy_only"]
+            },
+            "replace_ice_candidate_ip": {
+              "type": "boolean",
+              "description": "预留 C++ 补丁协议：将 WebRTC ICE candidate IP 替换为代理出口 IP"
+            },
+            "spoofed_public_ip": { "type": "string", "default": "" },
+            "spoofed_local_ip": { "type": "string", "default": "" }
+          }
+        }
+      }
+    },
+    "extension_preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["builtin_translate", "extra_extensions", "anti_detection"],
+      "properties": {
+        "builtin_translate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "extension_id", "name", "bundle_rel_path"],
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "extension_id": { "type": "string" },
+            "name": { "type": "string" },
+            "bundle_rel_path": { "type": "string" },
+            "profile_override_settings": {
+              "type": "object",
+              "description": "按 Profile 差异化的扩展配置（目标语言/快捷键/触发模式），避免所有账号扩展特征雷同",
+              "additionalProperties": true
+            }
+          }
+        },
+        "extra_extensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["extension_id", "name", "path", "enabled"],
+            "properties": {
+              "extension_id": { "type": "string" },
+              "name": { "type": "string" },
+              "path": { "type": "string" },
+              "enabled": { "type": "boolean" }
+            }
+          }
+        },
+        "anti_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "suppress_dev_mode_banner",
+            "block_web_extension_resource_probe"
+          ],
+          "properties": {
+            "suppress_dev_mode_banner": { "type": "boolean", "default": true },
+            "block_web_extension_resource_probe": { "type": "boolean", "default": true },
+            "probe_block_allowlist_origins": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": []
+            }
+          }
+        }
+      }
+    },
+    "automation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "engine", "cdp_bind_host", "cdp_port"],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "默认 false：纯手工防关联模式，严禁挂载 --remote-debugging-port 或任何自动化标志"
+        },
+        "engine": {
+          "type": "string",
+          "enum": ["patchright", "nodriver", "zendriver"],
+          "default": "patchright"
+        },
+        "cdp_bind_host": {
+          "type": "string",
+          "const": "127.0.0.1"
+        },
+        "cdp_port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "仅在 enabled=true 时生效，0 表示动态分配本地空闲端口"
+        },
+        "engine_options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "python_bin": { "type": "string", "default": "python3" },
+            "launch_timeout_sec": { "type": "integer", "minimum": 5, "maximum": 120, "default": 30 },
+            "headless": { "type": "boolean", "const": false }
+          }
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_data_dir_rel", "persist_cookies", "persist_passwords", "clean_locks_on_start"],
+      "properties": {
+        "user_data_dir_rel": {
+          "type": "string",
+          "minLength": 1,
+          "description": "相对 KuroMask 数据目录的独立 --user-data-dir 路径"
+        },
+        "persist_cookies": { "type": "boolean", "default": true },
+        "persist_passwords": { "type": "boolean", "default": true },
+        "clean_locks_on_start": { "type": "boolean", "default": true }
+      }
+    }
+  },
+  "$defs": {
+    "brand_version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["brand", "version"],
+      "properties": {
+        "brand": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,171 @@
+name: Release Multi-Platform Desktop Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.artifact_name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact_name: macos-arm64
+            kind: macos
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact_name: macos-x64
+            kind: macos
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact_name: windows-x64
+            kind: windows
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact_name: linux-x64
+            kind: linux
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve Release Tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux GUI & Tray System Dependencies
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Release Binary (macOS / Linux)
+        if: matrix.kind != 'windows'
+        env:
+          CMAKE_OSX_ARCHITECTURES: ${{ matrix.target == 'x86_64-apple-darwin' && 'x86_64' || 'arm64' }}
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Build Release Binary (Windows GUI .exe)
+        if: matrix.kind == 'windows'
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package macOS KuroMask.app (.dmg & .zip)
+        if: matrix.kind == 'macos'
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          chmod +x scripts/package_macos_app.sh
+          ./scripts/package_macos_app.sh \
+            "target/${{ matrix.target }}/release/kuromask" \
+            "${{ steps.meta.outputs.tag }}" \
+            "dist" \
+            "1"
+          mv "dist/KuroMask-${{ steps.meta.outputs.tag }}-macos.dmg" \
+             "release-assets/KuroMask-${{ steps.meta.outputs.tag }}-${{ matrix.artifact_name }}.dmg"
+          (cd dist && zip -qry "../release-assets/KuroMask-${{ steps.meta.outputs.tag }}-${{ matrix.artifact_name }}.zip" "KuroMask.app")
+
+      - name: Package Windows KuroMask.exe (.zip)
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $stage = "dist/KuroMask-$tag-windows-x64"
+          New-Item -ItemType Directory -Force -Path $stage, "release-assets" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/kuromask.exe" "$stage/KuroMask.exe"
+          Copy-Item -Recurse "providers" "$stage/providers"
+          Copy-Item -Recurse "schemas" "$stage/schemas"
+          Copy-Item "README.md", "LICENSE" "$stage/"
+          Compress-Archive -Path "$stage/*" -DestinationPath "release-assets/KuroMask-$tag-windows-x64.zip" -Force
+
+      - name: Package Linux (.tar.gz)
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          STAGE="dist/KuroMask-${TAG}-linux-x64"
+          mkdir -p "$STAGE" release-assets
+          cp "target/${{ matrix.target }}/release/kuromask" "$STAGE/kuromask"
+          chmod +x "$STAGE/kuromask"
+          cp packaging/linux/kuromask.desktop "$STAGE/"
+          cp assets/icons/app_icon.png "$STAGE/kuromask.png"
+          cp -R providers schemas README.md LICENSE "$STAGE/"
+          tar -C dist -czf "release-assets/KuroMask-${TAG}-linux-x64.tar.gz" "KuroMask-${TAG}-linux-x64"
+
+      - name: Upload Platform Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-${{ matrix.artifact_name }}
+          path: release-assets/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve Release Tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download All Platform Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd all-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KuroMask ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: all-assets/*
