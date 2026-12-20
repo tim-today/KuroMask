@@ -608,6 +608,10 @@
   function renderTopbar() {
     if (!state.health) return;
     const h = state.health;
+    const verBadge = $("app-version-badge");
+    if (verBadge && h.version) {
+      verBadge.textContent = `v${h.version} Studio`;
+    }
     $("badge-local-api").textContent = `${t("status_local_only")} · ${h.listen_addr}`;
     const btn = $("btn-chromium-status");
     const dot = $("dot-chromium-status");

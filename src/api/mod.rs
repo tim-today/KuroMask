@@ -170,7 +170,7 @@ async fn handle_ui_index() -> impl IntoResponse {
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        UI_INDEX_HTML,
+        UI_INDEX_HTML.replace("__APP_VERSION__", env!("CARGO_PKG_VERSION")),
     )
 }
 
