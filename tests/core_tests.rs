@@ -242,8 +242,8 @@ async fn test_launcher_purity_and_automation_guard() {
     let joined = plan.args.join(" ");
     assert!(!joined.contains("--remote-debugging"));
     assert!(!joined.contains("--enable-automation"));
-    assert!(joined.contains("--proxy-server=socks5://127.0.0.1:41234"));
-    assert!(joined.contains("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"));
+    assert!(joined.contains("--proxy-server=http://127.0.0.1:41234"));
+    assert!(!joined.contains("--host-resolver-rules="));
 
     // Guard check
     let auto_ctl = AutomationController::new(None);
@@ -880,7 +880,8 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     assert!(!native_plan.args.iter().any(|a| a.starts_with("--load-extension")));
     assert!(!native_plan.args.iter().any(|a| a.starts_with("--disable-infobars")));
     assert!(!native_plan.args.iter().any(|a| a.starts_with("--disable-blink-features")));
-    assert!(native_plan.args.iter().any(|a| a == "--proxy-server=socks5://127.0.0.1:41234"));
+    assert!(native_plan.args.iter().any(|a| a == "--proxy-server=http://127.0.0.1:41234"));
+    assert!(!native_plan.args.iter().any(|a| a.starts_with("--host-resolver-rules")));
 
     let plan = build_launch_plan(
         &cfg,

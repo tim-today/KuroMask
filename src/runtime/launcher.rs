@@ -98,13 +98,19 @@ pub fn build_launch_plan_for_binary(
 
     if cfg.network_and_proxy.proxy.enabled {
         if let Some(addr) = proxy_bridge_addr {
-            args.push(format!("--proxy-server=socks5://{}", addr));
+            // 统一使用本地 HTTP CONNECT 桥（--proxy-server=http://127.0.0.1:<port>）：
+            // 1. Chromium 对 HTTP 代理天然走远端域名解析（CONNECT host:443），零本地 DNS 泄露；
+            // 2. 无需 --host-resolver-rules，彻底消除官方 Chrome 顶部“不受支持的命令行标记”警告栏与 DNS/DoH 兼容问题。
+            args.push(format!("--proxy-server=http://{}", addr));
         } else {
             let px = &cfg.network_and_proxy.proxy;
             args.push(format!("--proxy-server={}://{}:{}", px.protocol, px.host, px.port));
-        }
-        if cfg.network_and_proxy.proxy.remote_dns {
-            args.push("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".to_string());
+            if cfg.network_and_proxy.proxy.remote_dns
+                && px.protocol.eq_ignore_ascii_case("socks5")
+                && !is_branded_chrome
+            {
+                args.push("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".to_string());
+            }
         }
     }
 

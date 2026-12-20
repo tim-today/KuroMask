@@ -238,7 +238,7 @@ async fn handle_local_http(
         return Ok(());
     }
 
-    // 明文 HTTP 请求转发
+    // 明文 HTTP 请求转发（强制 Connection: close，避免同连接复用到不同 Host）
     let parsed_url = reqwest::Url::parse(target).context("parse plain http proxy target")?;
     let host = parsed_url
         .host_str()
@@ -254,13 +254,20 @@ async fn handle_local_http(
     let mut forward = format!("{} {} HTTP/1.1\r\n", method, path_q);
     for h in header_lines {
         let hl = h.to_ascii_lowercase();
-        if hl.starts_with("proxy-connection:") || hl.starts_with("proxy-authorization:") {
+        if hl.starts_with("proxy-connection:")
+            || hl.starts_with("proxy-authorization:")
+            || hl.starts_with("connection:")
+        {
             continue;
         }
         forward.push_str(&h);
     }
-    forward.push_str("\r\n");
+    forward.push_str("Connection: close\r\n\r\n");
     up_stream.write_all(forward.as_bytes()).await?;
+    let buffered = reader.buffer().to_vec();
+    if !buffered.is_empty() {
+        up_stream.write_all(&buffered).await?;
+    }
 
     let mut client = reader.into_inner();
     let _ = tokio::io::copy_bidirectional(&mut client, &mut up_stream).await;
@@ -352,6 +359,7 @@ async fn dial_upstream_socks5(
     let mut conn = TcpStream::connect((proxy_host, proxy_port))
         .await
         .with_context(|| format!("dial socks5 {}:{}", proxy_host, proxy_port))?;
+    let _ = conn.set_nodelay(true);
 
     if !user.is_empty() || !pass.is_empty() {
         conn.write_all(&[0x05, 0x02, 0x00, 0x02]).await?;
@@ -444,6 +452,7 @@ async fn dial_upstream_http_connect(
     let mut conn = TcpStream::connect((proxy_host, proxy_port))
         .await
         .with_context(|| format!("dial http proxy {}:{}", proxy_host, proxy_port))?;
+    let _ = conn.set_nodelay(true);
     http_connect_handshake(&mut conn, user, pass, target_host, target_port).await?;
     Ok(conn)
 }
