@@ -4,7 +4,11 @@ use crate::fingerprint::validator::{validate, ValidationContext};
 use crate::fingerprint::{GenerateOptions, Registry};
 use crate::i18n::Locale;
 use crate::platform::PlatformAdapter;
-use crate::proxy::{apply_preflight_to_profile, run_preflight};
+use crate::proxy::{
+    apply_preflight_to_profile, deploy_remote_proxy_over_ssh, inspect_remote_ssh_server,
+    run_preflight, uninstall_remote_proxy_over_ssh, DeployProxyRequest, SshInspectRequest,
+    UninstallProxyRequest,
+};
 use crate::runtime::{RuntimeManager, StartOptions};
 use crate::storage::cookies::{
     format_cookie_editor_json, format_netscape_cookies, parse_cookie_editor_json,
@@ -108,6 +112,9 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         .route("/api/v1/profiles/export-batch", post(handle_export_batch_zip))
         .route("/api/v1/profiles/batch-proxy", post(handle_batch_proxy))
         .route("/api/v1/proxy/test", post(handle_test_proxy))
+        .route("/api/v1/proxy/ssh-inspect", post(handle_ssh_inspect))
+        .route("/api/v1/proxy/ssh-deploy", post(handle_ssh_deploy_proxy))
+        .route("/api/v1/proxy/ssh-uninstall", post(handle_ssh_uninstall_proxy))
         .route("/api/v1/dialog/pick-chromium", post(handle_dialog_pick_chromium))
         .route("/api/v1/dialog/pick-ssh-key", post(handle_dialog_pick_ssh_key))
         .route("/api/v1/dialog/import-zip", post(handle_dialog_import_zip))
@@ -660,6 +667,72 @@ async fn handle_test_proxy(
             Json(json!({ "ok": true, "preflight": res })),
         )
             .into_response(),
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_ssh_inspect(Json(req): Json<SshInspectRequest>) -> Response {
+    if req.ssh.host.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH host is required".into());
+    }
+    if req.ssh.username.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH username is required".into());
+    }
+    match inspect_remote_ssh_server(&req).await {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_ssh_deploy_proxy(
+    State(st): State<AppState>,
+    Json(req): Json<DeployProxyRequest>,
+) -> Response {
+    if req.ssh.host.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH host is required".into());
+    }
+    if req.ssh.username.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH username is required".into());
+    }
+    let proto = req.target_protocol.trim().to_ascii_lowercase();
+    if !proto.is_empty() && proto != "http" && proto != "socks5" {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "target_protocol must be 'http' or 'socks5'".into(),
+        );
+    }
+
+    let (default_eps, timeout_sec) = {
+        let ac = st.app_cfg.read().unwrap();
+        (ac.probe_endpoints.clone(), ac.preflight_timeout_sec)
+    };
+    match deploy_remote_proxy_over_ssh(&req, &default_eps, timeout_sec).await {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => {
+            let msg = e.to_string();
+            let code = if msg.contains("required")
+                || msg.contains("Unsupported")
+                || msg.contains("must be")
+                || msg.contains("only contain")
+            {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::BAD_GATEWAY
+            };
+            err_json(code, msg)
+        }
+    }
+}
+
+async fn handle_ssh_uninstall_proxy(Json(req): Json<UninstallProxyRequest>) -> Response {
+    if req.ssh.host.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH host is required".into());
+    }
+    if req.ssh.username.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "SSH username is required".into());
+    }
+    match uninstall_remote_proxy_over_ssh(&req).await {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
         Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
     }
 }

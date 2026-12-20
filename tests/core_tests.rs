@@ -624,6 +624,82 @@ async fn test_l1_rest_api_flow() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
+    // 6c. SSH one-click remote proxy deploy API validation & script builder
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/proxy/ssh-deploy")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"ssh":{"enabled":true,"protocol":"ssh","host":"127.0.0.1","port":22,"username":"","password":"","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true},"target_protocol":"http"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/proxy/ssh-deploy")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"ssh":{"enabled":true,"protocol":"ssh","host":"127.0.0.1","port":22,"username":"root","password":"pw","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true},"target_protocol":"ftp"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let deploy_script = kuromask::proxy::ssh_deploy::build_remote_deploy_script(
+        "http",
+        31280,
+        "km_testuser",
+        "StrongPass1234",
+    );
+    assert!(deploy_script.contains("REQ_PORT=\"31280\""));
+    assert!(deploy_script.contains("PROTO=\"http\""));
+    assert!(deploy_script.contains("kuromask-gost"));
+    assert!(deploy_script.contains("kuromask-pyproxy.py"));
+    assert!(deploy_script.contains("KM_DEPLOY_OK=1"));
+    assert!(deploy_script.contains("is_port_listening"));
+
+    let inspect_script =
+        kuromask::proxy::ssh_deploy::build_remote_inspect_script(&[23456, 34567]);
+    assert!(inspect_script.contains("KM_INSPECT_FREE_PORTS="));
+    assert!(inspect_script.contains("KM_INSPECT_OK=1"));
+
+    let uninstall_script =
+        kuromask::proxy::ssh_deploy::build_remote_uninstall_script(Some(31280), true);
+    assert!(uninstall_script.contains("TARGET_PORT=\"31280\""));
+    assert!(uninstall_script.contains("RM_BINS=\"1\""));
+    assert!(uninstall_script.contains("KM_UNINSTALL_OK=1"));
+
+    // 6d. SSH inspect & uninstall validation
+    for uri in ["/api/v1/proxy/ssh-inspect", "/api/v1/proxy/ssh-uninstall"] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"ssh":{"enabled":true,"protocol":"ssh","host":"","port":22,"username":"root","password":"","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true}}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "failed URI: {uri}");
+    }
+
     let resp = app
         .clone()
         .oneshot(

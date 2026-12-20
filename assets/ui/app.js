@@ -108,6 +108,25 @@
       btn_apply_batch: "Apply to Selected",
       btn_test_proxy: "Test",
       btn_testing_proxy: "Testing...",
+      btn_ssh_deploy: "Deploy / Uninstall Wizard",
+      btn_ssh_deploying: "Deploying...",
+      btn_ssh_rescan: "Re-scan Server",
+      btn_ssh_uninstall: "Uninstall",
+      btn_ssh_uninstall_all: "Uninstall All & Clean Files",
+      btn_ssh_apply_form: "Apply to Form",
+      btn_ssh_back: "Back to Form",
+      btn_ssh_deploy_now: "Deploy & Verify",
+      btn_ssh_retry_test: "Retry Connectivity",
+      btn_ssh_rollback: "Rollback & Uninstall",
+      wiz_title: "SSH Remote Proxy Wizard (Deploy / Uninstall)",
+      wiz_step1: "1. Scan Free Ports",
+      wiz_step2: "2. Configure & Deploy",
+      wiz_step3: "3. Verify & Apply",
+      wiz_installed_title: "Installed KuroMask Proxies on Server",
+      wiz_no_installed: "No existing KuroMask proxy services found on this server.",
+      wiz_free_ports: "Verified Free Ports on Server (click to select)",
+      ssh_deploy_title: "SSH Remote HTTP / SOCKS5 Proxy Wizard (Recommended)",
+      ssh_deploy_desc: "Auto-scans free ports on the SSH server, deploys authenticated GOST (or Python fallback) + systemd, verifies connectivity, and supports one-click uninstall.",
       ssh_key_label: "SSH Private Key Path (Optional)",
       ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519.",
     },
@@ -217,6 +236,25 @@
       btn_apply_batch: "应用到所选环境",
       btn_test_proxy: "测试",
       btn_testing_proxy: "测试中...",
+      btn_ssh_deploy: "一键部署 / 卸载向导",
+      btn_ssh_deploying: "正在部署...",
+      btn_ssh_rescan: "重新探测",
+      btn_ssh_uninstall: "一键卸载",
+      btn_ssh_uninstall_all: "全部卸载并清理文件",
+      btn_ssh_apply_form: "应用到当前表单",
+      btn_ssh_back: "返回表单",
+      btn_ssh_deploy_now: "开始部署并验证",
+      btn_ssh_retry_test: "重新测试连通性",
+      btn_ssh_rollback: "回滚卸载此端口",
+      wiz_title: "SSH 远端代理向导（自动选空闲端口 / 一键部署与卸载）",
+      wiz_step1: "1. 探测空闲端口",
+      wiz_step2: "2. 配置与部署",
+      wiz_step3: "3. 验证并回填",
+      wiz_installed_title: "服务器已部署的 KuroMask 代理实例",
+      wiz_no_installed: "当前服务器尚未安装 KuroMask 托管代理实例。",
+      wiz_free_ports: "远端确认未被占用的空闲端口（点击一键填入）",
+      ssh_deploy_title: "SSH 远端 HTTP / SOCKS5 代理向导（推荐，告别 HTTPS 降级提示）",
+      ssh_deploy_desc: "自动探测远端未占用端口、一键部署带强账密的 GOST/Python 代理并校验连通性，支持随时一键卸载与回收防火墙规则。",
       ssh_key_label: "SSH 私钥文件路径（可选）",
       ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。",
     },
@@ -326,6 +364,25 @@
       btn_apply_batch: "選択プロファイルへ適用",
       btn_test_proxy: "テスト",
       btn_testing_proxy: "テスト中...",
+      btn_ssh_deploy: "構築・削除ウィザード",
+      btn_ssh_deploying: "構築中...",
+      btn_ssh_rescan: "再スキャン",
+      btn_ssh_uninstall: "削除",
+      btn_ssh_uninstall_all: "すべて削除してクリーンアップ",
+      btn_ssh_apply_form: "フォームに反映",
+      btn_ssh_back: "フォームに戻る",
+      btn_ssh_deploy_now: "構築して疎通確認",
+      btn_ssh_retry_test: "再テスト",
+      btn_ssh_rollback: "このポートを削除",
+      wiz_title: "SSH リモートプロキシウィザード（空きポート検出 / 構築・削除）",
+      wiz_step1: "1. 空きポート検出",
+      wiz_step2: "2. 設定と構築",
+      wiz_step3: "3. 確認と反映",
+      wiz_installed_title: "サーバー上の KuroMask プロキシ一覧",
+      wiz_no_installed: "このサーバーにはまだ KuroMask プロキシがありません。",
+      wiz_free_ports: "検出された未使用ポート（クリックで選択）",
+      ssh_deploy_title: "SSH リモート HTTP / SOCKS5 プロキシウィザード（推奨）",
+      ssh_deploy_desc: "サーバーの空きポートを自動検出し、認証付き GOST / Python プロキシの構築とワンクリック削除を行います。",
       ssh_key_label: "SSH 秘密鍵パス（任意）",
       ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。",
     }
@@ -1000,9 +1057,381 @@
     }
   }
 
-  function openBatchProxyModal() {
+  function openSshProxyWizard(sshProxy, onBack, onApply) {
+    if (!sshProxy.host || !sshProxy.username) {
+      toast("Please fill SSH Host and Username first", true);
+      return;
+    }
+
+    const wiz = {
+      step: 1,
+      scanning: false,
+      deploying: false,
+      uninstalling: false,
+      inspect: null,
+      inspectErr: "",
+      targetProto: "http",
+      port: "",
+      user: "",
+      pass: "",
+      deployRes: null,
+      deployErr: "",
+      statusMsg: "",
+      statusKind: "",
+    };
+
+    const renderWizard = () => {
+      const s1Cls = wiz.step > 1 ? "done" : "active";
+      const s2Cls = wiz.step === 2 ? "active" : wiz.step > 2 ? "done" : "";
+      const s3Cls = wiz.step === 3 ? "active" : "";
+
+      const stepsBar = `
+        <div class="wiz-steps">
+          <div class="wiz-step ${s1Cls}">${esc(t("wiz_step1"))}</div>
+          <div class="wiz-step ${s2Cls}">${esc(t("wiz_step2"))}</div>
+          <div class="wiz-step ${s3Cls}">${esc(t("wiz_step3"))}</div>
+        </div>
+      `;
+
+      let serverSection = "";
+      if (wiz.scanning) {
+        serverSection = `
+          <div class="wiz-section">
+            <div class="wiz-section-title">
+              <span>SSH: <span class="meta-mono">${esc(sshProxy.username)}@${esc(sshProxy.host)}:${esc(sshProxy.port || 22)}</span></span>
+              <span class="pill pill-sm pill-info">Scanning...</span>
+            </div>
+            <div class="proxy-test-result pending">Connecting via SSH to inspect OS, installed proxies, and free TCP ports...</div>
+          </div>
+        `;
+      } else if (wiz.inspectErr) {
+        serverSection = `
+          <div class="wiz-section">
+            <div class="wiz-section-title">
+              <span>SSH: <span class="meta-mono">${esc(sshProxy.username)}@${esc(sshProxy.host)}:${esc(sshProxy.port || 22)}</span></span>
+              <button type="button" class="btn btn-sm btn-secondary" id="wiz-rescan">${esc(t("btn_ssh_rescan"))}</button>
+            </div>
+            <div class="proxy-test-result err">✕ ${esc(wiz.inspectErr)}</div>
+          </div>
+        `;
+      } else if (wiz.inspect) {
+        const ins = wiz.inspect;
+        const chipsHtml = (ins.suggested_ports || [])
+          .map((p) => {
+            const active = String(p) === String(wiz.port) ? "active" : "";
+            return `<button type="button" class="port-chip ${active}" data-wiz-port="${p}">${p}</button>`;
+          })
+          .join("");
+
+        const instList = ins.installed_proxies || [];
+        const instHtml =
+          instList.length === 0
+            ? `<div class="text-muted" style="font-size:12px;">${esc(t("wiz_no_installed"))}</div>`
+            : `<div class="installed-proxy-list">${instList
+                .map(
+                  (it) => `
+                <div class="installed-proxy-row">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="pill pill-sm ${it.active ? "pill-success" : "pill-warning"}">${it.active ? "Active" : "Stopped"}</span>
+                    <span class="meta-mono"><strong>${esc(it.protocol.toUpperCase())} :${it.port}</strong></span>
+                    <span class="text-muted">${esc(it.engine)} · ${esc(it.service_manager)}</span>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-danger" data-wiz-uninst="${it.port}" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall"))}</button>
+                </div>`
+                )
+                .join("")}</div>`;
+
+        const showUninstallAll = instList.length > 0 || ins.gost_installed;
+
+        serverSection = `
+          <div class="wiz-section">
+            <div class="wiz-section-title">
+              <span>${esc(ins.os_info || "Linux")} · <span class="meta-mono">${esc(ins.arch || "")}</span> · ${ins.has_systemd && ins.is_privileged ? "systemd" : "nohup"}${ins.gost_installed ? " · GOST Ready" : ""}</span>
+              <button type="button" class="btn btn-sm btn-secondary" id="wiz-rescan" ${wiz.scanning ? "disabled" : ""}>${esc(t("btn_ssh_rescan"))}</button>
+            </div>
+            <div>
+              <div class="form-label" style="margin-bottom:6px;">${esc(t("wiz_free_ports"))}</div>
+              <div class="port-chip-row">${chipsHtml || '<span class="text-muted" style="font-size:12px;">Auto on deploy</span>'}</div>
+            </div>
+            <div style="border-top:1px solid var(--outline-variant);padding-top:8px;">
+              <div class="wiz-section-title" style="margin-bottom:6px;">
+                <span>${esc(t("wiz_installed_title"))} (${instList.length})</span>
+                ${
+                  showUninstallAll
+                    ? `<button type="button" class="btn btn-sm btn-danger" id="wiz-uninst-all" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall_all"))}</button>`
+                    : ""
+                }
+              </div>
+              ${instHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      const configSection = `
+        <div class="wiz-section">
+          <div class="wiz-section-title"><span>${esc(t("wiz_step2"))}</span></div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label">Target Proxy Protocol</label>
+              <select class="form-select" id="wiz-proto">
+                <option value="http" ${wiz.targetProto === "http" ? "selected" : ""}>HTTP Proxy (Recommended)</option>
+                <option value="socks5" ${wiz.targetProto === "socks5" ? "selected" : ""}>SOCKS5 Proxy</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label">Remote Listening Port (Auto-verified Free)</label>
+              <input class="form-input" id="wiz-port" value="${esc(wiz.port)}" placeholder="Auto free port (20000~55000)" />
+            </div>
+            <div class="form-field">
+              <label class="form-label">Proxy Username (Optional)</label>
+              <input class="form-input" id="wiz-user" value="${esc(wiz.user)}" placeholder="Auto-generate (km_xxxx)" />
+            </div>
+            <div class="form-field">
+              <label class="form-label">Proxy Password (Optional)</label>
+              <input class="form-input" id="wiz-pass" value="${esc(wiz.pass)}" placeholder="Auto-generate 20-char strong password" />
+            </div>
+          </div>
+          <div class="form-row-inline" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="wiz-deploy-btn" ${wiz.deploying || wiz.scanning ? "disabled" : ""}>
+              ${esc(wiz.deploying ? t("btn_ssh_deploying") : t("btn_ssh_deploy_now"))}
+            </button>
+          </div>
+        </div>
+      `;
+
+      let resultSection = "";
+      if (wiz.statusMsg) {
+        resultSection += `<div class="proxy-test-result ${esc(wiz.statusKind || "pending")}" style="margin-bottom:10px;">${esc(wiz.statusMsg)}</div>`;
+      }
+      if (wiz.deployErr) {
+        resultSection += `<div class="proxy-test-result err" style="margin-bottom:10px;">✕ ${esc(wiz.deployErr)}</div>`;
+      }
+      if (wiz.deployRes && wiz.deployRes.proxy) {
+        const dp = wiz.deployRes.proxy;
+        const pf = wiz.deployRes.preflight;
+        const pfBanner = pf
+          ? `<div class="proxy-test-result ok">✓ Verified Exit IP: ${esc(pf.exit_ip || "")} (${esc([pf.country_code || pf.country, pf.city].filter(Boolean).join(", "))}) · ${esc(pf.timezone || "")} · ${pf.latency_ms ?? 0}ms</div>`
+          : `<div class="proxy-test-result warn">⚠ ${esc(wiz.deployRes.preflight_error || "Started on server, but external probe failed. Allow TCP " + dp.port + " in your VPS cloud firewall.")}</div>`;
+        resultSection += `
+          <div class="wiz-section">
+            <div class="wiz-section-title">
+              <span>${esc(t("wiz_step3"))} · ${esc(wiz.deployRes.engine)} / ${esc(wiz.deployRes.service_manager)}</span>
+              <span class="pill pill-sm ${pf ? "pill-success" : "pill-warning"}">${pf ? "Verified" : "Check Firewall"}</span>
+            </div>
+            <div class="info-box-mono">${esc(dp.protocol.toUpperCase())}://${esc(dp.username)}:${esc(dp.password)}@${esc(dp.host)}:${esc(dp.port)}</div>
+            ${pfBanner}
+            <div class="form-row-inline" style="justify-content:flex-end;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-danger" id="wiz-rollback">${esc(t("btn_ssh_rollback"))}</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="wiz-retry-test">${esc(t("btn_ssh_retry_test"))}</button>
+              <button type="button" class="btn btn-primary" id="wiz-apply-btn">${esc(t("btn_ssh_apply_form"))}</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const footer = `
+        <span class="text-muted" style="font-size:11.5px;">${esc(sshProxy.username)}@${esc(sshProxy.host)}:${esc(sshProxy.port || 22)}</span>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" id="wiz-back">${esc(t("btn_ssh_back"))}</button>
+        </div>
+      `;
+
+      openModal(t("wiz_title"), "modal-md", stepsBar + serverSection + configSection + resultSection, footer);
+
+      $("wiz-back").addEventListener("click", () => {
+        if (typeof onBack === "function") onBack();
+      });
+
+      const rescanBtn = $("wiz-rescan");
+      if (rescanBtn) rescanBtn.addEventListener("click", () => runInspect());
+
+      $("modal-body").querySelectorAll("[data-wiz-port]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          wiz.port = chip.getAttribute("data-wiz-port") || "";
+          wiz.step = Math.max(wiz.step, 2);
+          renderWizard();
+        });
+      });
+
+      $("modal-body").querySelectorAll("[data-wiz-uninst]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const p = Number(btn.getAttribute("data-wiz-uninst") || 0);
+          if (p > 0) await runUninstall(p, false);
+        });
+      });
+
+      const uninstAllBtn = $("wiz-uninst-all");
+      if (uninstAllBtn) {
+        uninstAllBtn.addEventListener("click", () => runUninstall(null, true));
+      }
+
+      $("wiz-proto").addEventListener("change", (e) => {
+        wiz.targetProto = e.target.value;
+      });
+      $("wiz-port").addEventListener("input", (e) => {
+        wiz.port = e.target.value.trim();
+      });
+      $("wiz-user").addEventListener("input", (e) => {
+        wiz.user = e.target.value.trim();
+      });
+      $("wiz-pass").addEventListener("input", (e) => {
+        wiz.pass = e.target.value.trim();
+      });
+
+      $("wiz-deploy-btn").addEventListener("click", () => runDeploy());
+
+      const applyBtn = $("wiz-apply-btn");
+      if (applyBtn && wiz.deployRes?.proxy) {
+        applyBtn.addEventListener("click", () => {
+          if (typeof onApply === "function") onApply(wiz.deployRes.proxy);
+        });
+      }
+
+      const retryBtn = $("wiz-retry-test");
+      if (retryBtn && wiz.deployRes?.proxy) {
+        retryBtn.addEventListener("click", async () => {
+          retryBtn.disabled = true;
+          wiz.statusMsg = "Testing deployed proxy connectivity...";
+          wiz.statusKind = "pending";
+          renderWizard();
+          try {
+            const res = await api("/api/v1/proxy/test", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(wiz.deployRes.proxy),
+            });
+            wiz.deployRes.preflight = res.preflight;
+            wiz.deployRes.preflight_error = null;
+            wiz.statusMsg = "";
+          } catch (e) {
+            wiz.deployRes.preflight = null;
+            wiz.deployRes.preflight_error = e.message;
+            wiz.statusMsg = "";
+          }
+          renderWizard();
+        });
+      }
+
+      const rollbackBtn = $("wiz-rollback");
+      if (rollbackBtn && wiz.deployRes?.proxy?.port) {
+        rollbackBtn.addEventListener("click", async () => {
+          const p = wiz.deployRes.proxy.port;
+          wiz.deployRes = null;
+          wiz.step = 2;
+          await runUninstall(p, false);
+        });
+      }
+    };
+
+    const runInspect = async () => {
+      wiz.scanning = true;
+      wiz.inspectErr = "";
+      renderWizard();
+      try {
+        const res = await api("/api/v1/proxy/ssh-inspect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ssh: sshProxy }),
+        });
+        wiz.inspect = res;
+        if (!wiz.port && res.suggested_ports && res.suggested_ports.length > 0) {
+          wiz.port = String(res.suggested_ports[0]);
+        }
+        if (wiz.step < 2) wiz.step = 2;
+      } catch (e) {
+        wiz.inspectErr = e.message || "SSH inspection failed";
+      } finally {
+        wiz.scanning = false;
+        renderWizard();
+      }
+    };
+
+    const runDeploy = async () => {
+      wiz.deploying = true;
+      wiz.deployErr = "";
+      wiz.deployRes = null;
+      wiz.statusMsg = `Deploying ${wiz.targetProto.toUpperCase()} proxy on ${sshProxy.host}...`;
+      wiz.statusKind = "pending";
+      renderWizard();
+      try {
+        const portNum = Math.max(0, Math.round(Number(wiz.port || 0) || 0));
+        const res = await api("/api/v1/proxy/ssh-deploy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ssh: sshProxy,
+            target_protocol: wiz.targetProto,
+            proxy_port: portNum > 0 ? portNum : null,
+            proxy_username: wiz.user || null,
+            proxy_password: wiz.pass || null,
+          }),
+        });
+        wiz.deployRes = res;
+        wiz.step = 3;
+        wiz.statusMsg = "";
+        if (res.proxy?.port) wiz.port = String(res.proxy.port);
+        // Refresh installed list quietly
+        try {
+          wiz.inspect = await api("/api/v1/proxy/ssh-inspect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ssh: sshProxy }),
+          });
+        } catch (_) {}
+      } catch (e) {
+        wiz.deployErr = e.message || "Remote deployment failed";
+        wiz.statusMsg = "";
+      } finally {
+        wiz.deploying = false;
+        renderWizard();
+      }
+    };
+
+    const runUninstall = async (port, removeBinaries) => {
+      wiz.uninstalling = true;
+      wiz.statusMsg = port
+        ? `Uninstalling remote proxy on port ${port}...`
+        : "Uninstalling all KuroMask proxies and cleaning remote files...";
+      wiz.statusKind = "pending";
+      renderWizard();
+      try {
+        const res = await api("/api/v1/proxy/ssh-uninstall", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ssh: sshProxy,
+            port: port || null,
+            remove_binaries: !!removeBinaries,
+          }),
+        });
+        const removed = (res.removed_ports || []).join(", ");
+        wiz.statusMsg = `✓ Uninstalled${removed ? " port(s): " + removed : ""}${res.removed_binaries ? " + removed remote binaries" : ""}.`;
+        wiz.statusKind = "ok";
+        toast("Remote proxy uninstalled", false);
+        wiz.inspect = await api("/api/v1/proxy/ssh-inspect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ssh: sshProxy }),
+        });
+      } catch (e) {
+        wiz.statusMsg = `✕ Uninstall failed: ${e.message}`;
+        wiz.statusKind = "err";
+        toast(e.message, true);
+      } finally {
+        wiz.uninstalling = false;
+        renderWizard();
+      }
+    };
+
+    runInspect();
+  }
+
+  function openBatchProxyModal(initialProxy) {
     const ids = Array.from(state.selectedIds);
     if (ids.length === 0) return;
+    const init = initialProxy || {};
+    const initProto = init.protocol || "socks5";
     const body = `
       <div class="info-box">
         <div class="info-box-line">Applying proxy configuration to <strong>${ids.length}</strong> selected profile(s).</div>
@@ -1012,34 +1441,43 @@
         <div class="form-field">
           <label class="form-label">Proxy Protocol</label>
           <select class="form-select" id="bp-proto">
-            <option value="socks5">socks5</option>
-            <option value="http">http</option>
-            <option value="https">https</option>
-            <option value="ssh">ssh (SSH Tunnel)</option>
-            <option value="direct">direct (No Proxy)</option>
+            <option value="socks5" ${initProto === "socks5" ? "selected" : ""}>socks5</option>
+            <option value="http" ${initProto === "http" ? "selected" : ""}>http</option>
+            <option value="https" ${initProto === "https" ? "selected" : ""}>https</option>
+            <option value="ssh" ${initProto === "ssh" ? "selected" : ""}>ssh (SSH Tunnel)</option>
+            <option value="direct" ${initProto === "direct" ? "selected" : ""}>direct (No Proxy)</option>
           </select>
         </div>
         <div class="form-field">
           <label class="form-label">Host &amp; Port</label>
           <div class="form-row-inline">
-            <input class="form-input" id="bp-host" placeholder="proxy.example.com" />
-            <input class="form-input" id="bp-port" placeholder="10808" style="width:82px;" />
+            <input class="form-input" id="bp-host" value="${esc(init.host || "")}" placeholder="proxy.example.com" />
+            <input class="form-input" id="bp-port" value="${esc(init.port || "")}" placeholder="10808" style="width:82px;" />
             <button type="button" class="btn btn-secondary" id="bp-btn-test-proxy" style="flex-shrink:0;">${esc(t("btn_test_proxy"))}</button>
           </div>
         </div>
         <div class="form-field">
           <label class="form-label">Username</label>
-          <input class="form-input" id="bp-user" placeholder="root / user" />
+          <input class="form-input" id="bp-user" value="${esc(init.username || "")}" placeholder="root / user" />
         </div>
         <div class="form-field">
           <label class="form-label">Password / Key Passphrase</label>
-          <input type="password" class="form-input" id="bp-pass" />
+          <input type="password" class="form-input" id="bp-pass" value="${esc(init.password || "")}" />
         </div>
         <div class="form-field full hidden" id="bp-ssh-key-wrap">
           <label class="form-label">${esc(t("ssh_key_label"))}</label>
           <div class="form-row-inline">
-            <input class="form-input" id="bp-ssh-key" placeholder="~/.ssh/id_ed25519" />
+            <input class="form-input" id="bp-ssh-key" value="${esc(init.ssh_private_key_path || "")}" placeholder="~/.ssh/id_ed25519" />
             <button type="button" class="btn btn-secondary" id="bp-pick-key">${esc(t("btn_browse"))}</button>
+          </div>
+          <div class="ssh-deploy-bar">
+            <div class="form-row-inline" style="justify-content:space-between;">
+              <div>
+                <div class="ssh-deploy-bar-head">${esc(t("ssh_deploy_title"))}</div>
+                <div class="ssh-deploy-bar-desc">${esc(t("ssh_deploy_desc"))}</div>
+              </div>
+              <button type="button" class="btn btn-primary" id="bp-btn-ssh-deploy" style="flex-shrink:0;">${esc(t("btn_ssh_deploy"))}</button>
+            </div>
           </div>
         </div>
         <div class="form-field full hidden" id="bp-proxy-test-res-wrap">
@@ -1105,6 +1543,18 @@
 
     $("bp-btn-test-proxy").addEventListener("click", () => {
       runProxyFormTest(readBatchProxy(), $("bp-btn-test-proxy"), $("bp-proxy-test-res-wrap"), $("bp-proxy-test-res"));
+    });
+
+    $("bp-btn-ssh-deploy").addEventListener("click", () => {
+      const draft = readBatchProxy();
+      openSshProxyWizard(
+        draft,
+        () => openBatchProxyModal(draft),
+        (deployed) => {
+          openBatchProxyModal(deployed);
+          toast(`Proxy ${deployed.protocol.toUpperCase()} :${deployed.port} filled into Batch Proxy form`, false);
+        }
+      );
     });
 
     $("m-cancel").addEventListener("click", closeModal);
@@ -1750,6 +2200,15 @@
               <button type="button" class="btn btn-secondary" id="ed-btn-pick-ssh">${esc(t("btn_browse"))}</button>
             </div>
             <div class="info-box-line" style="margin-top:2px;">${esc(t("ssh_key_hint"))}</div>
+            <div class="ssh-deploy-bar">
+              <div class="form-row-inline" style="justify-content:space-between;">
+                <div>
+                  <div class="ssh-deploy-bar-head">${esc(t("ssh_deploy_title"))}</div>
+                  <div class="ssh-deploy-bar-desc">${esc(t("ssh_deploy_desc"))}</div>
+                </div>
+                <button type="button" class="btn btn-primary" id="ed-btn-ssh-deploy" style="flex-shrink:0;">${esc(t("btn_ssh_deploy"))}</button>
+              </div>
+            </div>
           </div>
           <div class="form-field full hidden" id="ed-proxy-test-res-wrap">
             <div class="proxy-test-result" id="ed-proxy-test-res"></div>
@@ -1977,10 +2436,10 @@
 
     const testProxyBtn = $("ed-btn-test-proxy");
     if (testProxyBtn) {
-      testProxyBtn.addEventListener("click", () => {
+      const readEditorProxy = () => {
         const proto = $("ed-px-proto").value;
         const portNum = Math.max(0, Math.round(Number($("ed-px-port").value || (proto === "ssh" ? 22 : 0)) || 0));
-        const proxy = {
+        return {
           enabled: proto !== "direct",
           protocol: proto,
           host: $("ed-px-host").value.trim(),
@@ -1992,8 +2451,31 @@
           local_bridge_enabled: proto === "ssh" ? true : $("ed-px-bridge").checked,
           tls_mitm_forbidden: true,
         };
-        runProxyFormTest(proxy, testProxyBtn, $("ed-proxy-test-res-wrap"), $("ed-proxy-test-res"));
+      };
+
+      testProxyBtn.addEventListener("click", () => {
+        runProxyFormTest(readEditorProxy(), testProxyBtn, $("ed-proxy-test-res-wrap"), $("ed-proxy-test-res"));
       });
+
+      const sshDeployBtn = $("ed-btn-ssh-deploy");
+      if (sshDeployBtn) {
+        sshDeployBtn.addEventListener("click", () => {
+          syncCurrentEditorTabToProfile();
+          const sshDraft = readEditorProxy();
+          openSshProxyWizard(
+            sshDraft,
+            () => renderEditorModal(),
+            (deployed) => {
+              if (state.editor && state.editor.profile) {
+                state.editor.profile.network_and_proxy.proxy = deployed;
+                state.editor.tab = "general";
+              }
+              renderEditorModal();
+              toast(`Proxy ${deployed.protocol.toUpperCase()} :${deployed.port} filled into form`, false);
+            }
+          );
+        });
+      }
     }
 
     $("ed-provider").addEventListener("change", (e) => {

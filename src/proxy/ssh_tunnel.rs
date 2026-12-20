@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-struct SshClientHandler;
+pub(crate) struct SshClientHandler;
 
 impl client::Handler for SshClientHandler {
     type Error = russh::Error;
@@ -139,7 +139,9 @@ impl SshTunnelPool {
     }
 }
 
-async fn connect_and_authenticate(cfg: &ProxyConfig) -> Result<client::Handle<SshClientHandler>> {
+pub(crate) async fn connect_and_authenticate(
+    cfg: &ProxyConfig,
+) -> Result<client::Handle<SshClientHandler>> {
     let host = cfg.host.trim();
     if host.is_empty() {
         return Err(anyhow!("SSH host is required"));

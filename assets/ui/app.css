@@ -1328,6 +1328,133 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--on-surface);
 }
 
+.proxy-test-result.warn {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+}
+
+.ssh-deploy-bar {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(105, 96, 252, 0.35);
+  background: rgba(105, 96, 252, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ssh-deploy-bar-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.ssh-deploy-bar-desc {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  line-height: 1.4;
+}
+
+.wiz-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wiz-step {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-variant);
+  background: var(--bg-lowest);
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wiz-step.active {
+  border-color: var(--primary);
+  background: rgba(105, 96, 252, 0.16);
+  color: var(--on-surface);
+}
+
+.wiz-step.done {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+.wiz-section {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--outline-variant);
+  background: var(--bg-low);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.wiz-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.port-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.port-chip {
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--outline-variant);
+  background: var(--bg-container);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.port-chip:hover {
+  border-color: var(--primary);
+  background: rgba(105, 96, 252, 0.14);
+}
+
+.port-chip.active {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: #fff;
+}
+
+.installed-proxy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.installed-proxy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--outline-variant);
+  background: var(--bg-lowest);
+  font-size: 12px;
+}
+
 .check-row {
   display: flex;
   align-items: center;
