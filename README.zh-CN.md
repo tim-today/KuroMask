@@ -32,7 +32,7 @@
 ## 核心特性
 
 - **多环境强隔离与标签页自动恢复**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储；关闭浏览器自动记住打开的标签页，下次启动无缝恢复上次页面。
-- **全维度深度指纹仿真与一键内核安装**：内置 Profile 专属 MV3 指纹引擎，同步改写 HTTP `User-Agent` / `Sec-CH-UA*` / `Accept-Language` 请求头与 `MAIN` world JS（`NavigatorUAData`、硬件、屏幕/DPR、WebGL/WebGPU、确定性 Canvas/Audio/TextMetrics 微扰、字体、时区/DST、地理位置、WebRTC），并支持**同步 `iframe` 与 `Worker` 线程穿透**；设置内置一键下载安装 **Chrome for Testing 134**（国内高速镜像）。
+- **原生 C++ 指纹内核（`fingerprint-chromium`）与一键安装**：设置内置一键下载安装 C++ 源码级防关联内核 **fingerprint-chromium**（覆盖 macOS `arm64`/`x64`、Windows `x64`、Linux `x64` 及国内高速镜像）。直接通过 C++/Blink 原生启动参数接管每个环境的确定性 `--fingerprint` Seed、操作系统/版本、CPU/内存、Canvas/WebGL/Audio/字体噪声、Client Hints、时区与语言，**零 `--load-extension` 扩展、零 JS 原型链注入、零自动化特征**，同时支持一键切换官方 Google Chrome 或 Chrome for Testing 134。
 - **零 MITM 多协议代理桥与实时连通测试**：内置本地透明转发桥，原生支持带账密 **HTTPS (TLS) / HTTP / SOCKS5** 与 **SSH 隧道**，支持远端 DNS 与表单内一键 **测试**，全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
 - **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 TLS 加密 **HTTPS (`http+tls`) / HTTP / SOCKS5** 代理（GOST v3 + Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
 - **出口 IP、时区与语言对齐**：一键预检出口 IP（含 SSH 隧道出口）并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
@@ -87,7 +87,7 @@
 | **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
 | **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
 
-> 每个新建或克隆环境均严格对齐真实 Chromium 134 内核主版本，从 **10 个真实 Chrome 134 Stable 补丁构建号（`134.0.6998.x`）**、Chromium 134 官方精确 GREASE、真实系统小版本与全局唯一 `fingerprint_seed` 中自动差异化分配，兼顾多环境防关联与零跨大版本 Feature Detection（Version Lie）风险。
+> **内核防关联机制**：在推荐的 **C++ 指纹内核（`fingerprint-chromium`）** 模式下，KuroMask 将每个环境全局唯一的确定性 `fingerprint_seed`、目标系统/版本、CPU 核心、内存、时区与语言直接映射为 C++ 原生启动参数（`--fingerprint`、`--fingerprint-platform`、`--fingerprint-brand=Chrome`、`--fingerprint-hardware-concurrency`、`--fingerprint-device-memory`、`--disable-non-proxied-udp`），全程不加载任何注入扩展、不改写 JS 原型链，彻底杜绝 Google 登录拦截、原型探测与 `Version Lie` 风险。
 
 ---
 

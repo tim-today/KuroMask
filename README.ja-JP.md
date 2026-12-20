@@ -32,7 +32,7 @@
 ## 主な機能
 
 - **完全分離されたマルチプロファイル＆タブ自動復元**: 各プロファイルに独立した `--user-data-dir`、決定論的指紋シード、Cookie を割り当て。終了時に開いていたタブを記憶し、次回起動時に自動で復元します。
-- **深層指紋エンジン＆ワンクリック Chromium 導入**: プロファイル専用の MV3 エンジンが HTTP `User-Agent` / `Sec-CH-UA*` ヘッダーと `MAIN` ワールド JS（`NavigatorUAData`・ハードウェア・画面/DPR・WebGL/WebGPU・Canvas/Audio/TextMetrics 決定論的ノイズ・フォント・タイムゾーン/DST・位置情報・WebRTC）を同期し、**同期 `iframe` および `Worker` スレッドにも貫通適用**。設定画面から **Chrome for Testing 134** をワンクリックで導入できます。
+- **ネイティブ C++ 指紋カーネル（`fingerprint-chromium`）＆ワンクリック導入**: macOS (`arm64`/`x64`)・Windows (`x64`)・Linux (`x64`) 向けに C++ パッチ済み **fingerprint-chromium** を設定画面からワンクリック導入可能。各プロファイルの `--fingerprint` シード・OS/バージョン・CPU/メモリ・Canvas/WebGL/Audio/フォントノイズ・タイムゾーン・言語を C++/Blink 層でネイティブ適用し、**`--load-extension` ゼロ・JS プロトタイプ改変ゼロ・自動化フラグゼロ** で高いステルス性と Google ログイン互換性を両立します。公式 Google Chrome や Chrome for Testing 134 への切替にも対応。
 - **ゼロ MITM プロキシブリッジ＆疎通テスト**: 認証付き **HTTPS (TLS) / HTTP / SOCKS5** と **SSH トンネル**をリモート DNS 付きで透過中継し、フォーム内の **テスト** ボタンで即時検証可能。TLS 復号を行わずネイティブ TLS / HTTP/2 指紋を維持します。
 - **純 Rust SSH トンネル＆ワンクリック遠隔プロキシウィザード**: 外部 `ssh` 不要の純 Rust SSH2 トンネルに加え、**3 ステップ SSH プロキシウィザード**を内蔵。サーバー上の既存プロキシ自動検出・ワンクリック再利用（重複構築防止）、空き TCP ポート自動検出、TLS 暗号化 **HTTPS (`http+tls`) / HTTP / SOCKS5** プロキシの自動構築（GOST v3 + Python フォールバック + `systemd`）とワンクリック削除に対応します。
 - **出口 IP・タイムゾーン・言語の自動整合**: 出口 IP 事前チェックでタイムゾーン・位置情報・WebRTC IP を自動整合し、`ja-JP` / `en-US` / `zh-CN` 等のブラウザ表示言語も確実に反映します。
@@ -87,7 +87,7 @@
 | **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
 | **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
 
-> 新規作成・複製プロファイルごとに実際の Chromium 134 エンジンとメジャーバージョンを完全一致させた **10 種類の Chrome 134 Stable パッチビルド（`134.0.6998.x`）**・公式 GREASE・OS パッチバージョン・固有 `fingerprint_seed` を自動分散し、バージョン不整合（Version Lie）を防ぎます。
+> **エンジンモード**: 推奨の **C++ 指紋カーネル（`fingerprint-chromium`）** では、各プロファイル固有の `fingerprint_seed`・対象 OS/バージョン・CPU/メモリ・タイムゾーン・言語を C++ ネイティブ起動オプション（`--fingerprint` / `--fingerprint-platform` / `--fingerprint-brand=Chrome` 等）へ直接マッピング。拡張機能や JS ラッパーを一切注入しないため、プロトタイプ検出・スタックトレース検出・バージョン不整合（Version Lie）を根本的に排除します。
 
 ---
 

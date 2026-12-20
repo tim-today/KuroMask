@@ -191,7 +191,7 @@ impl RuntimeManager {
         let chromium_bin = self
             .resolve_chromium_path()
             .map_err(|e| (e.to_string(), None))?;
-        let is_branded_chrome = chromium_dl::is_branded_google_chrome(&chromium_bin);
+        let engine_kind = chromium_dl::classify_browser_engine(&chromium_bin);
 
         let ud_dir = self
             .store
@@ -199,12 +199,13 @@ impl RuntimeManager {
             .map_err(|e| (e.to_string(), None))?;
         std::fs::create_dir_all(&ud_dir).map_err(|e| (e.to_string(), None))?;
 
-        let ext_dirs = if is_branded_chrome {
-            Vec::new()
-        } else {
+        let ext_dirs = if engine_kind == chromium_dl::BrowserEngineKind::StandardChromium {
             self.ext_mgr
                 .prepare_profile_extensions(&cfg)
                 .map_err(|e| (format!("Prepare extensions failed: {}", e), None))?
+        } else {
+            // C++ 指纹内核（fingerprint-chromium）与官方 Chrome 均不加载扩展，杜绝任何 --load-extension 痕迹
+            Vec::new()
         };
 
         let runtime_fp_path = self
@@ -212,8 +213,8 @@ impl RuntimeManager {
             .write_runtime_fingerprint_config(&cfg)
             .map_err(|e| (e.to_string(), None))?;
 
-        // 5. 构建浏览器启动参数（官方 Google Chrome 走原生纯净零注入模式，CfT/Chromium 走 Proxy 隐身指纹模式）
-        let plan = launcher::build_launch_plan_for_binary(
+        // 5. 按内核类型构建最优启动参数
+        let plan = launcher::build_launch_plan_for_engine(
             &cfg,
             &ud_dir,
             &runtime_fp_path,
@@ -223,7 +224,7 @@ impl RuntimeManager {
                 Some(bridge_addr.as_str())
             },
             &ext_dirs,
-            is_branded_chrome,
+            engine_kind,
         )
         .map_err(|e| (e.to_string(), None))?;
 

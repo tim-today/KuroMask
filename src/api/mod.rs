@@ -97,6 +97,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         )
         .route("/api/v1/chromium/detect", post(handle_detect_chromium))
         .route("/api/v1/chromium/install", post(handle_install_chromium))
+        .route("/api/v1/chromium/install-fp", post(handle_install_fp_chromium))
         .route("/api/v1/open-url", post(handle_open_url))
         .route("/api/v1/presets", get(handle_presets))
         .route("/api/v1/fingerprint/providers", get(handle_providers))
@@ -202,16 +203,30 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
     let st = &rst.app;
     let cfg = st.app_cfg.read().unwrap().clone();
     let chromium = st.rt_mgr.resolve_chromium_path();
-    let is_branded = chromium
+    let engine_kind = chromium
         .as_ref()
-        .map(|p| crate::runtime::chromium_dl::is_branded_google_chrome(p))
-        .unwrap_or(false);
+        .ok()
+        .map(|p| crate::runtime::chromium_dl::classify_browser_engine(p));
+    let is_branded = matches!(
+        engine_kind,
+        Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
+    );
+    let is_fp_chromium = matches!(
+        engine_kind,
+        Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
+    );
+    let fp_installed = crate::runtime::chromium_dl::expected_installed_fp_chromium(&cfg.data_dir);
     Json(json!({
         "chromium_path": cfg.chromium_path,
         "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
         "chromium_detected": chromium.is_ok(),
         "chromium_is_branded_chrome": is_branded,
+        "chromium_is_fp_chromium": is_fp_chromium,
+        "browser_engine_kind": engine_kind.map(|k| k.as_str()).unwrap_or("none"),
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
+        "fp_chromium_installed": fp_installed.is_some(),
+        "fp_chromium_path": fp_installed.map(|p| p.display().to_string()).unwrap_or_default(),
+        "recommended_fp_chromium_version": crate::runtime::chromium_dl::recommended_fp_chromium_version(),
         "system_branded_chrome": crate::runtime::chromium_dl::detect_system_branded_chrome()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
@@ -303,6 +318,31 @@ async fn handle_install_chromium(State(st): State<AppState>) -> Response {
                     "installed": true,
                     "path": path_str,
                     "version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_install_fp_chromium(State(st): State<AppState>) -> Response {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    match crate::runtime::chromium_dl::download_and_install_fp_chromium(&data_dir).await {
+        Ok(bin_path) => {
+            let path_str = bin_path.display().to_string();
+            {
+                let mut cfg = st.app_cfg.write().unwrap();
+                cfg.chromium_path = path_str.clone();
+                let _ = save_app_config(&cfg);
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "installed": true,
+                    "path": path_str,
+                    "version": crate::runtime::chromium_dl::recommended_fp_chromium_version(),
+                    "engine_kind": "fingerprint_chromium",
                 })),
             )
                 .into_response()
@@ -851,13 +891,21 @@ async fn handle_dialog_export_cookies(
 async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
     let cfg = st.app_cfg.read().unwrap().clone();
     let chromium = st.rt_mgr.resolve_chromium_path();
-    let is_branded = chromium
+    let engine_kind = chromium
         .as_ref()
-        .map(|p| crate::runtime::chromium_dl::is_branded_google_chrome(p))
-        .unwrap_or(false);
+        .ok()
+        .map(|p| crate::runtime::chromium_dl::classify_browser_engine(p));
+    let is_branded = matches!(
+        engine_kind,
+        Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
+    );
+    let is_fp_chromium = matches!(
+        engine_kind,
+        Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
+    );
     Json(json!({
         "status": "ok",
-        "version": "1.1.1",
+        "version": env!("CARGO_PKG_VERSION"),
         "os": st.adapter.os_name(),
         "arch": st.adapter.arch_name(),
         "listen_addr": cfg.listen_addr,
@@ -866,6 +914,8 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
         "host_cjk_fonts": st.adapter.host_cjk_fallback_fonts(),
         "chromium_detected": chromium.is_ok(),
         "chromium_is_branded_chrome": is_branded,
+        "chromium_is_fp_chromium": is_fp_chromium,
+        "browser_engine_kind": engine_kind.map(|k| k.as_str()).unwrap_or("none"),
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
         "chromium_path": chromium.map(|p| p.display().to_string()).unwrap_or_default(),
         "running_count": st.rt_mgr.running_count(),

@@ -883,6 +883,38 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     assert!(native_plan.args.iter().any(|a| a == "--proxy-server=http://127.0.0.1:41234"));
     assert!(!native_plan.args.iter().any(|a| a.starts_with("--host-resolver-rules")));
 
+    // Verify C++ fingerprint-chromium kernel mode uses pure native C++ flags with ZERO --load-extension / JS hooks
+    let fp_cpp_plan = kuromask::runtime::launcher::build_launch_plan_for_engine(
+        &native_cfg,
+        Path::new("/tmp/ud_fpcpp"),
+        Path::new("/tmp/fp.json"),
+        Some("127.0.0.1:41234"),
+        &[fp_dir.clone()],
+        kuromask::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium,
+    )
+    .unwrap();
+    assert!(fp_cpp_plan.args.iter().any(|a| a.starts_with("--fingerprint=")));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--fingerprint-platform=windows"));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--fingerprint-brand=Chrome"));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--fingerprint-hardware-concurrency=12"));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--fingerprint-device-memory=8"));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--disable-non-proxied-udp"));
+    assert!(fp_cpp_plan.args.iter().any(|a| a == "--proxy-server=http://127.0.0.1:41234"));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--load-extension")));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--disable-infobars")));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--disable-blink-features")));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--fingerprint-brand-version")));
+    assert_eq!(
+        kuromask::runtime::chromium_dl::classify_browser_engine(Path::new(
+            "/Users/tim/Library/Application Support/KuroMask/fingerprint-chromium/Chromium.app/Contents/MacOS/Chromium"
+        )),
+        kuromask::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium
+    );
+    assert_ne!(
+        kuromask::runtime::launcher::derive_u32_seed("00000000abcdef12"),
+        0
+    );
+
     let plan = build_launch_plan(
         &cfg,
         &tmp.path().join("ud"),

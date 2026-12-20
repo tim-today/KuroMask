@@ -5,12 +5,15 @@
     "en-US": {
       app_subtitle: "Isolated Multi-Profile Workspaces · Zero-MITM Native TLS · Instant Switching",
       status_local_only: "Local Only",
-      status_chromium_ok: "Chromium Ready (Deep FP)",
-      status_chromium_limited: "Official Chrome (Native · Google Login Safe)",
+      status_chromium_fp_cpp: "C++ Fingerprint Kernel Ready (Zero-Extension)",
+      status_chromium_ok: "Chromium Ready (MV3 FP)",
+      status_chromium_limited: "Official Chrome (Native · Zero FP Diff)",
       status_chromium_missing: "Chromium Not Found",
-      btn_install_chromium: "Use / Install Chrome for Testing 134 (Deep FP)",
-      btn_use_native_chrome: "Use Official Google Chrome (Zero-Hook · Google Login Safe)",
-      branded_chrome_warn: "Native Official Chrome Mode active: launches genuine signed Google Chrome with zero --load-extension / zero JS hooks (ideal for Google Sign-In & strict anti-bot sites) while keeping full isolated user-data-dir, proxy, timezone, and tab persistence.",
+      btn_install_fp_chromium: "One-Click Install / Use C++ Fingerprint Kernel (Recommended · Zero JS Hooks)",
+      btn_install_chromium: "Use / Install Chrome for Testing 134 (MV3 Proxy FP)",
+      btn_use_native_chrome: "Use Official Google Chrome (Native Only · No Fingerprint Diff)",
+      fp_cpp_active_desc: "C++ Fingerprint Kernel (fingerprint-chromium) active: Canvas / WebGL / Audio / Hardware / Brand / Platform are natively isolated in C++ per profile seed with ZERO --load-extension and ZERO JS prototype hooks.",
+      branded_chrome_warn: "Native Official Chrome Mode active: launches genuine signed Google Chrome with zero --load-extension / zero JS hooks (ideal for single-account Google Sign-In, but profiles share host hardware/UA fingerprint). Switch to C++ Fingerprint Kernel above for true multi-profile anti-association.",
       btn_settings: "Settings",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
@@ -139,12 +142,15 @@
     "zh-CN": {
       app_subtitle: "多 Profile 强隔离 · 零 MITM 原生指纹 · 一键快速切换",
       status_local_only: "纯本地模式",
-      status_chromium_ok: "Chromium 深度指纹就绪",
-      status_chromium_limited: "官方 Chrome（原生零注入 · 推荐 Google 登录）",
+      status_chromium_fp_cpp: "C++ 指纹内核就绪（零扩展真防关联）",
+      status_chromium_ok: "Chromium 就绪（MV3 指纹层）",
+      status_chromium_limited: "官方 Chrome（原生隔离 · 同机指纹一致）",
       status_chromium_missing: "未探测到 Chromium",
-      btn_install_chromium: "切换 / 一键安装 Chrome for Testing 134（深度指纹仿真）",
-      btn_use_native_chrome: "切换为官方 Google Chrome（原生零注入 · Google 登录推荐）",
-      branded_chrome_warn: "当前已启用「官方 Chrome 原生纯净模式」：零 --load-extension、零 JS 原型钩子、零自动化标志，与正常手工打开官方 Chrome 完全一致（可正常登录 Google 账号），同时完整保留独立 user-data-dir、代理隔离、时区与标签页恢复。",
+      btn_install_fp_chromium: "一键安装 / 切换 C++ 指纹内核（推荐 · 零扩展零 JS 注入 · 真防关联）",
+      btn_install_chromium: "切换 / 安装 Chrome for Testing 134（MV3 Proxy 指纹层）",
+      btn_use_native_chrome: "切换为官方 Google Chrome（原生零注入 · 仅隔离 Cookie/IP）",
+      fp_cpp_active_desc: "已启用开源 C++ 指纹内核（fingerprint-chromium）：Canvas / WebGL / Audio / 硬件内存 / 品牌与系统平台全部在 Blink/Skia C++ 内核层按每环境独立 Seed 生效，彻底告别 --load-extension 与 JS 注入痕迹。",
+      branded_chrome_warn: "当前为「官方 Chrome 原生模式」：零扩展零 JS 注入，但同机多环境浏览器指纹一致。如需多账号强防关联，请点击上方按钮一键安装 C++ 指纹内核（fingerprint-chromium）。",
       btn_settings: "设置",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
@@ -273,12 +279,15 @@
     "ja-JP": {
       app_subtitle: "独立マルチプロファイル · Zero-MITM ネイティブ TLS · 即時切替",
       status_local_only: "ローカル専用",
-      status_chromium_ok: "Chromium 準備完了 (深層指紋)",
-      status_chromium_limited: "公式 Chrome（ネイティブ純粋隔離 · Google ログイン推奨）",
+      status_chromium_fp_cpp: "C++ 指紋カーネル準備完了（ゼロ拡張）",
+      status_chromium_ok: "Chromium 準備完了 (MV3 指紋)",
+      status_chromium_limited: "公式 Chrome（純粋隔離・同一指紋）",
       status_chromium_missing: "Chromium 未検出",
-      btn_install_chromium: "Chrome for Testing 134 に切替 / 導入（深層指紋）",
-      btn_use_native_chrome: "公式 Google Chrome に切替（ゼロ注入・Google ログイン推奨）",
-      branded_chrome_warn: "公式 Chrome ネイティブモード：--load-extension や JS フックを一切使用せず、正規の Google Chrome として独立 user-data-dir・プロキシ・タイムゾーン隔離で起動します。",
+      btn_install_fp_chromium: "C++ 指紋カーネルをワンクリック導入 / 切替（推奨・ゼロ JS フック）",
+      btn_install_chromium: "Chrome for Testing 134 に切替 / 導入（MV3 Proxy）",
+      btn_use_native_chrome: "公式 Google Chrome に切替（Cookie/IP 隔離のみ）",
+      fp_cpp_active_desc: "C++ 指紋カーネル（fingerprint-chromium）有効：Canvas / WebGL / Audio / ハードウェア / OS 情報を C++ 層で独立分離し、--load-extension や JS フックを一切使用しません。",
+      branded_chrome_warn: "公式 Chrome ネイティブモード：Cookie と IP のみ分離されます。複数プロファイルの指紋分離には上の C++ 指紋カーネルを推奨します。",
       btn_settings: "設定",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
@@ -546,7 +555,11 @@
     const btn = $("btn-chromium-status");
     const dot = $("dot-chromium-status");
     const txt = $("txt-chromium-status");
-    if (h.chromium_detected && h.chromium_supports_fp_ext !== false) {
+    if (h.chromium_detected && h.browser_engine_kind === "fingerprint_chromium") {
+      btn.className = "pill pill-success";
+      dot.className = "dot dot-success";
+      txt.textContent = t("status_chromium_fp_cpp");
+    } else if (h.chromium_detected && h.chromium_supports_fp_ext !== false) {
       btn.className = "pill pill-success";
       dot.className = "dot dot-success";
       txt.textContent = t("status_chromium_ok");
@@ -1823,9 +1836,14 @@
       </div>
 
       ${
-        cfg.chromium_is_branded_chrome
-          ? `<div class="issue-card" style="border-color:rgba(52,211,153,0.45);background:rgba(16,185,129,0.10);">
-               <div class="issue-head text-success">✓ Native Official Google Chrome Mode</div>
+        cfg.chromium_is_fp_chromium
+          ? `<div class="issue-card" style="border-color:rgba(52,211,153,0.5);background:rgba(16,185,129,0.12);">
+               <div class="issue-head text-success">✓ C++ Fingerprint Kernel Active (v${esc(cfg.recommended_fp_chromium_version || "")})</div>
+               <div style="font-size:12px;color:var(--on-surface);line-height:1.5;">${esc(t("fp_cpp_active_desc"))}</div>
+             </div>`
+          : cfg.chromium_is_branded_chrome
+          ? `<div class="issue-card" style="border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.10);">
+               <div class="issue-head text-info">ℹ Native Official Google Chrome Mode</div>
                <div style="font-size:12px;color:var(--on-surface);line-height:1.5;">${esc(t("branded_chrome_warn"))}</div>
              </div>`
           : ""
@@ -1839,12 +1857,15 @@
           <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+          <button type="button" class="btn btn-primary" id="set-install-fp" style="width:100%;height:auto;min-height:38px;padding:8px 12px;white-space:normal;line-height:1.35;">
+            <span id="txt-install-fp">${esc(t("btn_install_fp_chromium"))} (v${esc(cfg.recommended_fp_chromium_version || "")})</span>
+          </button>
           ${
             cfg.system_branded_chrome
               ? `<button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">${esc(t("btn_use_native_chrome"))}</button>`
               : ""
           }
-          <button type="button" class="btn btn-primary" id="set-install-cft" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">
+          <button type="button" class="btn btn-secondary" id="set-install-cft" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">
             <span id="txt-install-cft">${esc(t("btn_install_chromium"))}</span>
           </button>
         </div>
@@ -1896,6 +1917,31 @@
         }
       } catch (e) {
         toast("No Chromium binary auto-detected; click One-Click Install or browse.", true);
+      }
+    });
+
+    $("set-install-fp").addEventListener("click", async () => {
+      if (cfg.fp_chromium_installed && cfg.fp_chromium_path) {
+        $("set-chromium").value = cfg.fp_chromium_path;
+        toast("Switched to installed C++ Fingerprint Kernel (click Save to apply)", false);
+        return;
+      }
+      const btn = $("set-install-fp");
+      const lbl = $("txt-install-fp");
+      btn.disabled = true;
+      lbl.textContent = "Downloading & installing C++ Fingerprint Kernel (~140MB)...";
+      try {
+        const r = await api("/api/v1/chromium/install-fp", { method: "POST" });
+        if (r.path) {
+          $("set-chromium").value = r.path;
+          toast(`C++ Fingerprint Kernel ${r.version} installed & activated!`, false);
+          await refreshData(true);
+        }
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+        lbl.textContent = `${t("btn_install_fp_chromium")} (v${cfg.recommended_fp_chromium_version || ""})`;
       }
     });
 

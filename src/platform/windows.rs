@@ -48,6 +48,9 @@ impl PlatformAdapter for WindowsAdapter {
                 return Ok(p);
             }
         }
+        if let Some(fp) = crate::runtime::chromium_dl::expected_installed_fp_chromium(data_dir) {
+            return Ok(fp);
+        }
         let local = env::var("LOCALAPPDATA").unwrap_or_default();
         let pf = env::var("PROGRAMFILES").unwrap_or_default();
         let pf86 = env::var("PROGRAMFILES(X86)").unwrap_or_default();

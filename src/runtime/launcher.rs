@@ -1,4 +1,5 @@
 use crate::config::ProfileConfig;
+use crate::runtime::chromium_dl::BrowserEngineKind;
 use anyhow::{anyhow, Result};
 use serde_json::{Map, Value};
 use std::fs;
@@ -11,7 +12,24 @@ pub struct LaunchPlan {
     pub cdp_port: u16,
 }
 
-/// 按 Profile 配置构建 Chromium 启动参数（兼容旧调用签名，默认非官方品牌 Chrome）。
+/// 将 16 进制确定性 `fingerprint_seed` 稳定映射为非零 32 位整数种子，供 `fingerprint-chromium` C++ 内核使用。
+pub fn derive_u32_seed(seed_str: &str) -> u32 {
+    let cleaned = seed_str.trim();
+    if cleaned.len() >= 8 {
+        if let Ok(v) = u32::from_str_radix(&cleaned[..8], 16) {
+            return if v == 0 { 1 } else { v };
+        }
+    }
+    // FNV-1a 32-bit fallback
+    let mut h: u32 = 2166136261;
+    for b in cleaned.as_bytes() {
+        h ^= *b as u32;
+        h = h.wrapping_mul(16777619);
+    }
+    if h == 0 { 1 } else { h }
+}
+
+/// 按 Profile 配置构建 Chromium 启动参数（兼容旧调用签名，默认 StandardChromium）。
 /// 硬约束：automation.enabled=false 时严禁出现任何调试端口或自动化标志。
 pub fn build_launch_plan(
     cfg: &ProfileConfig,
@@ -20,36 +38,62 @@ pub fn build_launch_plan(
     proxy_bridge_addr: Option<&str>,
     extension_dirs: &[PathBuf],
 ) -> Result<LaunchPlan> {
-    build_launch_plan_for_binary(
+    build_launch_plan_for_engine(
         cfg,
         user_data_dir,
         runtime_fp_path,
         proxy_bridge_addr,
         extension_dirs,
-        false,
+        BrowserEngineKind::StandardChromium,
     )
 }
 
-/// 按目标浏览器二进制类型构建启动参数：
-/// - `is_branded_chrome = true`（官方签名 Google Chrome）：进入「原生纯净隔离模式」，
-///   **零 `--load-extension` / 零 `--disable-infobars` / 零 `--disable-blink-features` / 零 UA 覆写**，
-///   仅保留独立 `--user-data-dir`、代理、语言与会话恢复，完美通过 Google 账号等极严风控登录校验。
-/// - `is_branded_chrome = false`（Chrome for Testing / Chromium）：加载零痕迹 Proxy 深度指纹扩展。
 pub fn build_launch_plan_for_binary(
+    cfg: &ProfileConfig,
+    user_data_dir: &Path,
+    runtime_fp_path: &Path,
+    proxy_bridge_addr: Option<&str>,
+    extension_dirs: &[PathBuf],
+    is_branded_chrome: bool,
+) -> Result<LaunchPlan> {
+    let kind = if is_branded_chrome {
+        BrowserEngineKind::BrandedGoogleChrome
+    } else {
+        BrowserEngineKind::StandardChromium
+    };
+    build_launch_plan_for_engine(
+        cfg,
+        user_data_dir,
+        runtime_fp_path,
+        proxy_bridge_addr,
+        extension_dirs,
+        kind,
+    )
+}
+
+/// 按目标浏览器内核类型构建最优启动参数：
+/// - `FingerprintChromium`（开源 C++ 指纹内核）：**零 `--load-extension` / 零 JS 注入 / 零自动化标志**，
+///   所有指纹（Canvas/WebGL/Audio/硬件/OS/Brand/时区）通过 C++ 原生命令行标志驱动。
+/// - `BrandedGoogleChrome`（官方签名 Google Chrome）：原生纯净隔离模式，零扩展零自动化标志。
+/// - `StandardChromium`（Chrome for Testing / 普通 Chromium）：加载 Proxy 隐身 MV3 扩展层。
+pub fn build_launch_plan_for_engine(
     cfg: &ProfileConfig,
     user_data_dir: &Path,
     _runtime_fp_path: &Path,
     proxy_bridge_addr: Option<&str>,
     extension_dirs: &[PathBuf],
-    is_branded_chrome: bool,
+    engine_kind: BrowserEngineKind,
 ) -> Result<LaunchPlan> {
+    let is_branded_chrome = engine_kind == BrowserEngineKind::BrandedGoogleChrome;
+    let is_fp_chromium = engine_kind == BrowserEngineKind::FingerprintChromium;
+
     let mut args = vec![
         format!("--user-data-dir={}", user_data_dir.display()),
         "--no-first-run".to_string(),
         "--no-default-browser-check".to_string(),
     ];
 
-    if !is_branded_chrome {
+    if engine_kind == BrowserEngineKind::StandardChromium {
         args.push("--disable-infobars".to_string());
         args.push("--disable-blink-features=AutomationControlled".to_string());
         args.push("--password-store=basic".to_string());
@@ -60,7 +104,35 @@ pub fn build_launch_plan_for_binary(
         args.push("--restore-last-session".to_string());
     }
 
-    if !is_branded_chrome {
+    if is_fp_chromium {
+        // C++ 内核级指纹隔离标志（零 JS 原型篡改、零 --load-extension）
+        let seed_u32 = derive_u32_seed(&cfg.fingerprint_seed);
+        args.push(format!("--fingerprint={}", seed_u32));
+
+        let plat = cfg.os_and_ua.target_os.trim().to_ascii_lowercase();
+        if matches!(plat.as_str(), "macos" | "windows" | "linux") {
+            args.push(format!("--fingerprint-platform={}", plat));
+        }
+        let os_ver = cfg.os_and_ua.os_version.trim();
+        if !os_ver.is_empty() {
+            args.push(format!("--fingerprint-platform-version={}", os_ver));
+        }
+        // 使用真实 Chrome 品牌且不强制篡改大版本号，确保与实际 C++ 内核版本 100% 一致（零 Version Lie）
+        args.push("--fingerprint-brand=Chrome".to_string());
+
+        if cfg.hardware.hardware_concurrency > 0 {
+            args.push(format!(
+                "--fingerprint-hardware-concurrency={}",
+                cfg.hardware.hardware_concurrency
+            ));
+        }
+        if cfg.hardware.device_memory >= 1.0 {
+            args.push(format!(
+                "--fingerprint-device-memory={}",
+                cfg.hardware.device_memory.round() as u32
+            ));
+        }
+    } else if engine_kind == BrowserEngineKind::StandardChromium {
         let ua = cfg.os_and_ua.user_agent.trim();
         if !ua.is_empty() {
             args.push(format!("--user-agent={}", ua));
@@ -108,6 +180,7 @@ pub fn build_launch_plan_for_binary(
             if cfg.network_and_proxy.proxy.remote_dns
                 && px.protocol.eq_ignore_ascii_case("socks5")
                 && !is_branded_chrome
+                && !is_fp_chromium
             {
                 args.push("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1".to_string());
             }
@@ -116,10 +189,13 @@ pub fn build_launch_plan_for_binary(
 
     let webrtc_pol = cfg.network_and_proxy.webrtc.policy.trim();
     if !webrtc_pol.is_empty() {
+        if is_fp_chromium && webrtc_pol == "disable_non_proxied_udp" {
+            args.push("--disable-non-proxied-udp".to_string());
+        }
         args.push(format!("--force-webrtc-ip-handling-policy={}", webrtc_pol));
     }
 
-    if !is_branded_chrome && !extension_dirs.is_empty() {
+    if engine_kind == BrowserEngineKind::StandardChromium && !extension_dirs.is_empty() {
         let joined = extension_dirs
             .iter()
             .map(|p| p.display().to_string())

@@ -43,6 +43,11 @@ impl PlatformAdapter for DarwinAdapter {
                 return Ok(p);
             }
         }
+        if let Some(fp) = crate::runtime::chromium_dl::expected_installed_fp_chromium(data_dir) {
+            if is_executable(&fp) {
+                return Ok(fp);
+            }
+        }
         let home = env::var("HOME").unwrap_or_default();
         let candidates = vec![
             data_dir.join("chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),

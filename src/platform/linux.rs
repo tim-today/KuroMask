@@ -45,6 +45,11 @@ impl PlatformAdapter for LinuxAdapter {
                 return Ok(p);
             }
         }
+        if let Some(fp) = crate::runtime::chromium_dl::expected_installed_fp_chromium(data_dir) {
+            if is_executable(&fp) {
+                return Ok(fp);
+            }
+        }
         for bundled in [
             data_dir.join("chromium/chrome-linux64/chrome"),
             data_dir.join("chromium/chrome"),
