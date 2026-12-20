@@ -1,13 +1,256 @@
 use anyhow::{anyhow, Context, Result};
+use serde::Serialize;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::sync::{OnceLock, RwLock};
+use std::time::{Duration, Instant};
 
 pub const RECOMMENDED_CFT_VERSION: &str = "134.0.6998.165";
 pub const FP_CHROMIUM_VER_MAC_X64: &str = "152.0.7977.82";
 pub const FP_CHROMIUM_VER_STANDARD: &str = "148.0.7778.215";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DownloadProgress {
+    pub active: bool,
+    pub kind: String,
+    pub version: String,
+    /// "idle" | "connecting" | "downloading" | "extracting" | "done" | "error"
+    pub stage: String,
+    pub source: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f64,
+    pub speed_bps: u64,
+    pub eta_secs: Option<u64>,
+    pub message: String,
+    pub result_path: String,
+}
+
+impl Default for DownloadProgress {
+    fn default() -> Self {
+        Self {
+            active: false,
+            kind: String::new(),
+            version: String::new(),
+            stage: "idle".to_string(),
+            source: String::new(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.0,
+            speed_bps: 0,
+            eta_secs: None,
+            message: String::new(),
+            result_path: String::new(),
+        }
+    }
+}
+
+fn progress_store() -> &'static RwLock<DownloadProgress> {
+    static STORE: OnceLock<RwLock<DownloadProgress>> = OnceLock::new();
+    STORE.get_or_init(|| RwLock::new(DownloadProgress::default()))
+}
+
+pub fn current_download_progress() -> DownloadProgress {
+    progress_store().read().unwrap().clone()
+}
+
+fn update_progress<F: FnOnce(&mut DownloadProgress)>(f: F) {
+    let mut guard = progress_store().write().unwrap();
+    f(&mut guard);
+}
+
+struct DownloadSessionGuard {
+    finished: bool,
+}
+
+impl DownloadSessionGuard {
+    fn acquire(kind: &str, version: &str) -> Result<Self> {
+        let mut guard = progress_store().write().unwrap();
+        if guard.active {
+            return Err(anyhow!(
+                "Another browser kernel download is already in progress ({})",
+                guard.kind
+            ));
+        }
+        *guard = DownloadProgress {
+            active: true,
+            kind: kind.to_string(),
+            version: version.to_string(),
+            stage: "connecting".to_string(),
+            source: String::new(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.0,
+            speed_bps: 0,
+            eta_secs: None,
+            message: String::new(),
+            result_path: String::new(),
+        };
+        Ok(Self { finished: false })
+    }
+
+    fn mark_done(&mut self, path: &Path) {
+        self.finished = true;
+        update_progress(|p| {
+            p.active = false;
+            p.stage = "done".to_string();
+            p.percent = 100.0;
+            p.speed_bps = 0;
+            p.eta_secs = Some(0);
+            p.result_path = path.display().to_string();
+            p.message.clear();
+        });
+    }
+
+    fn mark_error(&mut self, err: &str) {
+        self.finished = true;
+        update_progress(|p| {
+            p.active = false;
+            p.stage = "error".to_string();
+            p.speed_bps = 0;
+            p.eta_secs = None;
+            p.message = err.to_string();
+        });
+    }
+}
+
+impl Drop for DownloadSessionGuard {
+    fn drop(&mut self) {
+        if !self.finished {
+            update_progress(|p| {
+                p.active = false;
+                if p.stage != "done" && p.stage != "error" {
+                    p.stage = "error".to_string();
+                    p.message = "Download interrupted".to_string();
+                }
+            });
+        }
+    }
+}
+
+async fn download_from_mirrors(
+    client: &reqwest::Client,
+    sources: &[(&str, String)],
+    dest_path: &Path,
+    min_valid_bytes: u64,
+) -> Result<()> {
+    let mut errs = Vec::new();
+    for (label, url) in sources {
+        update_progress(|p| {
+            p.stage = "connecting".to_string();
+            p.source = (*label).to_string();
+            p.downloaded_bytes = 0;
+            p.total_bytes = 0;
+            p.percent = 0.0;
+            p.speed_bps = 0;
+            p.eta_secs = None;
+            p.message.clear();
+        });
+
+        match client.get(url).send().await {
+            Ok(mut resp) if resp.status().is_success() => {
+                let content_len = resp.content_length().unwrap_or(0);
+                // 若服务器明确返回了 Content-Length 且小于最小合法包体（如镜像返回 HTML 错误页），立即跳过
+                if content_len > 0 && content_len < min_valid_bytes {
+                    errs.push(format!(
+                        "{}: unexpected small response ({} bytes)",
+                        label, content_len
+                    ));
+                    continue;
+                }
+
+                let mut file = File::create(dest_path)
+                    .with_context(|| format!("create {:?}", dest_path))?;
+                let started_at = Instant::now();
+                let mut last_tick = started_at;
+                let mut last_tick_bytes: u64 = 0;
+                let mut downloaded: u64 = 0;
+                let mut ok = true;
+
+                update_progress(|p| {
+                    p.stage = "downloading".to_string();
+                    p.total_bytes = content_len;
+                    p.downloaded_bytes = 0;
+                    p.percent = 0.0;
+                });
+
+                while let Some(chunk) = resp.chunk().await.transpose() {
+                    match chunk {
+                        Ok(bytes) => {
+                            downloaded += bytes.len() as u64;
+                            if let Err(e) = file.write_all(&bytes) {
+                                errs.push(format!("write error: {}", e));
+                                ok = false;
+                                break;
+                            }
+                            let now = Instant::now();
+                            let dt = now.duration_since(last_tick);
+                            if dt >= Duration::from_millis(180) {
+                                let delta_bytes = downloaded.saturating_sub(last_tick_bytes);
+                                let inst_bps =
+                                    ((delta_bytes as f64) / dt.as_secs_f64().max(0.001)) as u64;
+                                let avg_bps = ((downloaded as f64)
+                                    / now.duration_since(started_at).as_secs_f64().max(0.001))
+                                    as u64;
+                                let smooth_bps = (inst_bps * 6 + avg_bps * 4) / 10;
+                                // 下载阶段占总进度的 0% ~ 92%，留 8% 给解压/安装阶段
+                                let pct = if content_len > 0 {
+                                    ((downloaded as f64 / content_len as f64) * 92.0).min(92.0)
+                                } else {
+                                    0.0
+                                };
+                                let eta = if content_len > downloaded && smooth_bps > 0 {
+                                    Some((content_len - downloaded) / smooth_bps)
+                                } else {
+                                    None
+                                };
+                                update_progress(|p| {
+                                    p.downloaded_bytes = downloaded;
+                                    p.total_bytes = content_len;
+                                    p.percent = pct;
+                                    p.speed_bps = smooth_bps;
+                                    p.eta_secs = eta;
+                                });
+                                last_tick = now;
+                                last_tick_bytes = downloaded;
+                            }
+                        }
+                        Err(e) => {
+                            errs.push(format!("{}: {}", label, e));
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+
+                if ok && downloaded >= min_valid_bytes {
+                    let _ = file.flush();
+                    update_progress(|p| {
+                        p.downloaded_bytes = downloaded;
+                        if p.total_bytes == 0 {
+                            p.total_bytes = downloaded;
+                        }
+                        p.percent = 92.0;
+                        p.eta_secs = Some(0);
+                    });
+                    return Ok(());
+                } else if ok {
+                    errs.push(format!(
+                        "{}: unexpected small download ({} bytes)",
+                        label, downloaded
+                    ));
+                }
+            }
+            Ok(resp) => errs.push(format!("{}: HTTP {}", label, resp.status())),
+            Err(e) => errs.push(format!("{}: {}", label, e)),
+        }
+    }
+
+    let _ = fs::remove_file(dest_path);
+    Err(anyhow!("{}", errs.join("; ")))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserEngineKind {
@@ -167,24 +410,38 @@ pub fn expected_installed_fp_chromium(data_dir: &Path) -> Option<PathBuf> {
 }
 
 /// 一键下载并安装 C++ 指纹内核（fingerprint-chromium），支持 macOS (arm64/x64)、Windows (x64)、Linux (x64)，
-/// 自动尝试 GitHub 直连与国内高速镜像回退。
+/// 自动尝试 GitHub 直连与国内高速镜像回退，并实时更新下载与解压进度。
 pub async fn download_and_install_fp_chromium(data_dir: &Path) -> Result<PathBuf> {
     if let Some(existing) = expected_installed_fp_chromium(data_dir) {
         return Ok(existing);
     }
 
-    let (asset_name, direct_url): (&str, String) = if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "x86_64") {
-            let name = "ungoogled-chromium_152.0.7977.82-1.1_x86_64-macos-adhoc-tellsfix.dmg";
-            (
-                name,
-                format!(
-                    "https://github.com/pocchian/fingerprint-chromium-macos-x86_64/releases/download/v{}/{}",
-                    FP_CHROMIUM_VER_MAC_X64, name
-                ),
-            )
-        } else {
-            let name = "ungoogled-chromium_148.0.7778.215-1.1_macos.dmg";
+    let ver = recommended_fp_chromium_version();
+    let mut session = DownloadSessionGuard::acquire("fingerprint_chromium", ver)?;
+
+    let res: Result<PathBuf> = async {
+        let (asset_name, direct_url): (&str, String) = if cfg!(target_os = "macos") {
+            if cfg!(target_arch = "x86_64") {
+                let name = "ungoogled-chromium_152.0.7977.82-1.1_x86_64-macos-adhoc-tellsfix.dmg";
+                (
+                    name,
+                    format!(
+                        "https://github.com/pocchian/fingerprint-chromium-macos-x86_64/releases/download/v{}/{}",
+                        FP_CHROMIUM_VER_MAC_X64, name
+                    ),
+                )
+            } else {
+                let name = "ungoogled-chromium_148.0.7778.215-1.1_macos.dmg";
+                (
+                    name,
+                    format!(
+                        "https://github.com/adryfish/fingerprint-chromium/releases/download/{}/{}",
+                        FP_CHROMIUM_VER_STANDARD, name
+                    ),
+                )
+            }
+        } else if cfg!(target_os = "windows") {
+            let name = "ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip";
             (
                 name,
                 format!(
@@ -192,107 +449,80 @@ pub async fn download_and_install_fp_chromium(data_dir: &Path) -> Result<PathBuf
                     FP_CHROMIUM_VER_STANDARD, name
                 ),
             )
+        } else if cfg!(target_os = "linux") {
+            let name = "ungoogled-chromium-148.0.7778.215-1-x86_64_linux.tar.xz";
+            (
+                name,
+                format!(
+                    "https://github.com/adryfish/fingerprint-chromium/releases/download/{}/{}",
+                    FP_CHROMIUM_VER_STANDARD, name
+                ),
+            )
+        } else {
+            return Err(anyhow!(
+                "Unsupported OS for automatic fingerprint-chromium download"
+            ));
+        };
+
+        let sources = [
+            ("ghfast.top Mirror", format!("https://ghfast.top/{}", direct_url)),
+            ("GitHub Official", direct_url.clone()),
+            ("gh-proxy.com Mirror", format!("https://gh-proxy.com/{}", direct_url)),
+        ];
+
+        let target_root = data_dir.join("fingerprint-chromium");
+        fs::create_dir_all(&target_root)?;
+        let dl_path = target_root.join(asset_name);
+
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(600))
+            .user_agent("KuroMask/1.2")
+            .build()?;
+
+        download_from_mirrors(&client, &sources, &dl_path, 50 * 1024 * 1024)
+            .await
+            .map_err(|e| anyhow!("Failed to download fingerprint-chromium: {}", e))?;
+
+        update_progress(|p| {
+            p.stage = "extracting".to_string();
+            p.percent = 95.0;
+            p.speed_bps = 0;
+            p.eta_secs = None;
+        });
+
+        let dl_path_bg = dl_path.clone();
+        let target_root_bg = target_root.clone();
+        let extract_res = tokio::task::spawn_blocking(move || {
+            let res = install_downloaded_fp_archive(&dl_path_bg, &target_root_bg);
+            let _ = fs::remove_file(&dl_path_bg);
+            res
+        })
+        .await
+        .map_err(|e| anyhow!("extract task panicked: {}", e))?;
+        extract_res?;
+
+        let _ = fs::write(target_root.join(".kuromask-fp-chromium"), ver);
+
+        expected_installed_fp_chromium(data_dir).ok_or_else(|| {
+            anyhow!(
+                "fingerprint-chromium extracted to {:?} but executable not found",
+                target_root
+            )
+        })
+    }
+    .await;
+
+    match res {
+        Ok(bin) => {
+            session.mark_done(&bin);
+            Ok(bin)
         }
-    } else if cfg!(target_os = "windows") {
-        let name = "ungoogled-chromium_148.0.7778.215-1.1_windows_x64.zip";
-        (
-            name,
-            format!(
-                "https://github.com/adryfish/fingerprint-chromium/releases/download/{}/{}",
-                FP_CHROMIUM_VER_STANDARD, name
-            ),
-        )
-    } else if cfg!(target_os = "linux") {
-        let name = "ungoogled-chromium-148.0.7778.215-1-x86_64_linux.tar.xz";
-        (
-            name,
-            format!(
-                "https://github.com/adryfish/fingerprint-chromium/releases/download/{}/{}",
-                FP_CHROMIUM_VER_STANDARD, name
-            ),
-        )
-    } else {
-        return Err(anyhow!("Unsupported OS for automatic fingerprint-chromium download"));
-    };
-
-    let urls = [
-        format!("https://ghfast.top/{}", direct_url),
-        direct_url.clone(),
-        format!("https://gh-proxy.com/{}", direct_url),
-    ];
-
-    let target_root = data_dir.join("fingerprint-chromium");
-    fs::create_dir_all(&target_root)?;
-    let dl_path = target_root.join(asset_name);
-
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(600))
-        .user_agent("KuroMask/1.2")
-        .build()?;
-
-    let mut downloaded = false;
-    let mut errs = Vec::new();
-    for url in &urls {
-        match client.get(url).send().await {
-            Ok(mut resp) if resp.status().is_success() => {
-                let mut file = File::create(&dl_path)
-                    .with_context(|| format!("create {:?}", dl_path))?;
-                let mut ok = true;
-                let mut total_bytes: u64 = 0;
-                while let Some(chunk) = resp.chunk().await.transpose() {
-                    match chunk {
-                        Ok(bytes) => {
-                            total_bytes += bytes.len() as u64;
-                            if let Err(e) = file.write_all(&bytes) {
-                                errs.push(format!("write error: {}", e));
-                                ok = false;
-                                break;
-                            }
-                        }
-                        Err(e) => {
-                            errs.push(format!("{}: {}", url, e));
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-                // 防止镜像返回 HTML 错误页被误判为成功（真实包体均 > 50MB）
-                if ok && total_bytes > 50 * 1024 * 1024 {
-                    downloaded = true;
-                    break;
-                } else if ok {
-                    errs.push(format!("{}: unexpected small download ({} bytes)", url, total_bytes));
-                }
-            }
-            Ok(resp) => errs.push(format!("{}: HTTP {}", url, resp.status())),
-            Err(e) => errs.push(format!("{}: {}", url, e)),
+        Err(e) => {
+            session.mark_error(&e.to_string());
+            Err(e)
         }
     }
-
-    if !downloaded {
-        let _ = fs::remove_file(&dl_path);
-        return Err(anyhow!(
-            "Failed to download fingerprint-chromium: {}",
-            errs.join("; ")
-        ));
-    }
-
-    let extract_res = install_downloaded_fp_archive(&dl_path, &target_root);
-    let _ = fs::remove_file(&dl_path);
-    extract_res?;
-
-    let _ = fs::write(
-        target_root.join(".kuromask-fp-chromium"),
-        recommended_fp_chromium_version(),
-    );
-
-    expected_installed_fp_chromium(data_dir).ok_or_else(|| {
-        anyhow!(
-            "fingerprint-chromium extracted to {:?} but executable not found",
-            target_root
-        )
-    })
 }
 
 fn install_downloaded_fp_archive(archive_path: &Path, target_root: &Path) -> Result<()> {
@@ -419,100 +649,99 @@ pub fn expected_installed_binary(data_dir: &Path) -> Option<PathBuf> {
 }
 
 /// 一键下载并解压官方 Chrome for Testing（优先走国内 npmmirror 高速镜像，自动回退 Google 官方源），
-/// 安装到 `<data_dir>/chromium/` 目录中并返回可执行文件路径。
+/// 安装到 `<data_dir>/chromium/` 目录中并返回可执行文件路径，并实时更新进度。
 pub async fn download_and_install_chromium(data_dir: &Path) -> Result<PathBuf> {
     if let Some(existing) = expected_installed_binary(data_dir) {
         return Ok(existing);
     }
 
-    let plat = cft_platform_key()?;
-    let urls = [
-        format!(
-            "https://registry.npmmirror.com/-/binary/chrome-for-testing/{ver}/{plat}/chrome-{plat}.zip",
-            ver = RECOMMENDED_CFT_VERSION,
-            plat = plat
-        ),
-        format!(
-            "https://storage.googleapis.com/chrome-for-testing-public/{ver}/{plat}/chrome-{plat}.zip",
-            ver = RECOMMENDED_CFT_VERSION,
-            plat = plat
-        ),
-    ];
+    let mut session = DownloadSessionGuard::acquire("cft", RECOMMENDED_CFT_VERSION)?;
 
-    let target_root = data_dir.join("chromium");
-    fs::create_dir_all(&target_root)?;
-    let zip_path = target_root.join(format!("chrome-{}.zip", plat));
+    let res: Result<PathBuf> = async {
+        let plat = cft_platform_key()?;
+        let sources = [
+            (
+                "npmmirror Mirror",
+                format!(
+                    "https://registry.npmmirror.com/-/binary/chrome-for-testing/{ver}/{plat}/chrome-{plat}.zip",
+                    ver = RECOMMENDED_CFT_VERSION,
+                    plat = plat
+                ),
+            ),
+            (
+                "Google Official",
+                format!(
+                    "https://storage.googleapis.com/chrome-for-testing-public/{ver}/{plat}/chrome-{plat}.zip",
+                    ver = RECOMMENDED_CFT_VERSION,
+                    plat = plat
+                ),
+            ),
+        ];
 
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(600))
-        .user_agent("KuroMask/1.2")
-        .build()?;
+        let target_root = data_dir.join("chromium");
+        fs::create_dir_all(&target_root)?;
+        let zip_path = target_root.join(format!("chrome-{}.zip", plat));
 
-    let mut downloaded = false;
-    let mut errs = Vec::new();
-    for url in &urls {
-        match client.get(url).send().await {
-            Ok(mut resp) if resp.status().is_success() => {
-                let mut file = File::create(&zip_path)
-                    .with_context(|| format!("create {:?}", zip_path))?;
-                let mut ok = true;
-                while let Some(chunk) = resp.chunk().await.transpose() {
-                    match chunk {
-                        Ok(bytes) => {
-                            if let Err(e) = file.write_all(&bytes) {
-                                errs.push(format!("write error: {}", e));
-                                ok = false;
-                                break;
-                            }
-                        }
-                        Err(e) => {
-                            errs.push(format!("{}: {}", url, e));
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-                if ok {
-                    downloaded = true;
-                    break;
-                }
-            }
-            Ok(resp) => errs.push(format!("{}: HTTP {}", url, resp.status())),
-            Err(e) => errs.push(format!("{}: {}", url, e)),
-        }
-    }
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(600))
+            .user_agent("KuroMask/1.2")
+            .build()?;
 
-    if !downloaded {
-        let _ = fs::remove_file(&zip_path);
-        return Err(anyhow!(
-            "Failed to download Chrome for Testing: {}",
-            errs.join("; ")
-        ));
-    }
+        download_from_mirrors(&client, &sources, &zip_path, 50 * 1024 * 1024)
+            .await
+            .map_err(|e| anyhow!("Failed to download Chrome for Testing: {}", e))?;
 
-    extract_archive(&zip_path, &target_root)?;
-    let _ = fs::remove_file(&zip_path);
+        update_progress(|p| {
+            p.stage = "extracting".to_string();
+            p.percent = 95.0;
+            p.speed_bps = 0;
+            p.eta_secs = None;
+        });
 
-    let bin = expected_installed_binary(data_dir).ok_or_else(|| {
-        anyhow!(
-            "Chrome for Testing extracted to {:?} but executable not found",
-            target_root
-        )
-    })?;
+        let zip_bg = zip_path.clone();
+        let root_bg = target_root.clone();
+        let extract_res = tokio::task::spawn_blocking(move || {
+            let res = extract_archive(&zip_bg, &root_bg);
+            let _ = fs::remove_file(&zip_bg);
+            res
+        })
+        .await
+        .map_err(|e| anyhow!("extract task panicked: {}", e))?;
+        extract_res?;
 
-    #[cfg(target_os = "macos")]
-    {
-        if let Some(app_bundle) = bin
-            .parent()
-            .and_then(|p| p.parent())
-            .and_then(|p| p.parent())
+        let bin = expected_installed_binary(data_dir).ok_or_else(|| {
+            anyhow!(
+                "Chrome for Testing extracted to {:?} but executable not found",
+                target_root
+            )
+        })?;
+
+        #[cfg(target_os = "macos")]
         {
-            let _ = Command::new("xattr").args(["-cr"]).arg(app_bundle).status();
+            if let Some(app_bundle) = bin
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+            {
+                let _ = Command::new("xattr").args(["-cr"]).arg(app_bundle).status();
+            }
+        }
+
+        Ok(bin)
+    }
+    .await;
+
+    match res {
+        Ok(bin) => {
+            session.mark_done(&bin);
+            Ok(bin)
+        }
+        Err(e) => {
+            session.mark_error(&e.to_string());
+            Err(e)
         }
     }
-
-    Ok(bin)
 }
 
 fn extract_archive(zip_path: &Path, dest: &Path) -> Result<()> {

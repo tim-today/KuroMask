@@ -1608,3 +1608,105 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     grid-template-columns: 1fr;
   }
 }
+
+/* Kernel download progress card */
+.dl-progress-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-low);
+  border: 1px solid rgba(105, 96, 252, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dl-progress-card.is-done {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.08);
+}
+.dl-progress-card.is-error {
+  border-color: rgba(255, 180, 171, 0.55);
+  background: rgba(147, 0, 10, 0.18);
+}
+.dl-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dl-progress-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-progress-pct {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.dl-progress-card.is-done .dl-progress-pct { color: var(--success); }
+.dl-progress-card.is-error .dl-progress-pct { color: var(--error); }
+
+.dl-progress-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-highest);
+  overflow: hidden;
+}
+.dl-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--primary-container), #8B84FF, #38BDF8);
+  background-size: 200% 100%;
+  transition: width 220ms ease-out;
+  animation: dl-shimmer 1.8s linear infinite;
+}
+.dl-progress-fill.indeterminate {
+  width: 38% !important;
+  animation: dl-indeterminate 1.4s ease-in-out infinite;
+}
+.dl-progress-card.is-done .dl-progress-fill {
+  background: var(--success);
+  animation: none;
+}
+.dl-progress-card.is-error .dl-progress-fill {
+  background: var(--error);
+  animation: none;
+}
+@keyframes dl-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes dl-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}
+
+.dl-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+  font-family: var(--font-mono);
+}
+.dl-progress-source {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-high);
+  color: var(--on-surface);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}

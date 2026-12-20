@@ -14,6 +14,12 @@
       btn_use_native_chrome: "Use Official Google Chrome (Native Only · No Fingerprint Diff)",
       fp_cpp_active_desc: "C++ Fingerprint Kernel (fingerprint-chromium) active: Canvas / WebGL / Audio / Hardware / Brand / Platform are natively isolated in C++ per profile seed with ZERO --load-extension and ZERO JS prototype hooks.",
       branded_chrome_warn: "Native Official Chrome Mode active: launches genuine signed Google Chrome with zero --load-extension / zero JS hooks (ideal for single-account Google Sign-In, but profiles share host hardware/UA fingerprint). Switch to C++ Fingerprint Kernel above for true multi-profile anti-association.",
+      dl_stage_connecting: "Connecting to download source...",
+      dl_stage_downloading: "Downloading browser kernel",
+      dl_stage_extracting: "Extracting & configuring kernel...",
+      dl_stage_done: "Download & installation complete",
+      dl_stage_error: "Download failed",
+      dl_eta_prefix: "ETA",
       btn_settings: "Settings",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
@@ -151,6 +157,12 @@
       btn_use_native_chrome: "切换为官方 Google Chrome（原生零注入 · 仅隔离 Cookie/IP）",
       fp_cpp_active_desc: "已启用开源 C++ 指纹内核（fingerprint-chromium）：Canvas / WebGL / Audio / 硬件内存 / 品牌与系统平台全部在 Blink/Skia C++ 内核层按每环境独立 Seed 生效，彻底告别 --load-extension 与 JS 注入痕迹。",
       branded_chrome_warn: "当前为「官方 Chrome 原生模式」：零扩展零 JS 注入，但同机多环境浏览器指纹一致。如需多账号强防关联，请点击上方按钮一键安装 C++ 指纹内核（fingerprint-chromium）。",
+      dl_stage_connecting: "正在连接下载镜像源...",
+      dl_stage_downloading: "正在下载浏览器内核",
+      dl_stage_extracting: "正在解压并配置内核（请稍候）...",
+      dl_stage_done: "下载并安装完成",
+      dl_stage_error: "下载失败",
+      dl_eta_prefix: "剩余",
       btn_settings: "设置",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
@@ -288,6 +300,12 @@
       btn_use_native_chrome: "公式 Google Chrome に切替（Cookie/IP 隔離のみ）",
       fp_cpp_active_desc: "C++ 指紋カーネル（fingerprint-chromium）有効：Canvas / WebGL / Audio / ハードウェア / OS 情報を C++ 層で独立分離し、--load-extension や JS フックを一切使用しません。",
       branded_chrome_warn: "公式 Chrome ネイティブモード：Cookie と IP のみ分離されます。複数プロファイルの指紋分離には上の C++ 指紋カーネルを推奨します。",
+      dl_stage_connecting: "ダウンロード元へ接続中...",
+      dl_stage_downloading: "ブラウザカーネルをダウンロード中",
+      dl_stage_extracting: "展開・セットアップ中...",
+      dl_stage_done: "ダウンロードおよび導入完了",
+      dl_stage_error: "ダウンロード失敗",
+      dl_eta_prefix: "残り",
       btn_settings: "設定",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
@@ -1869,6 +1887,23 @@
             <span id="txt-install-cft">${esc(t("btn_install_chromium"))}</span>
           </button>
         </div>
+
+        <div id="dl-progress-card" class="dl-progress-card hidden">
+          <div class="dl-progress-head">
+            <span id="dl-progress-title" class="dl-progress-title"></span>
+            <span id="dl-progress-pct" class="dl-progress-pct">0%</span>
+          </div>
+          <div class="dl-progress-track">
+            <div id="dl-progress-fill" class="dl-progress-fill"></div>
+          </div>
+          <div class="dl-progress-meta">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span id="dl-progress-bytes">0 MB</span>
+              <span id="dl-progress-source" class="dl-progress-source hidden"></span>
+            </div>
+            <div id="dl-progress-speed"></div>
+          </div>
+        </div>
       </div>
 
       <div class="info-box">
@@ -1920,28 +1955,215 @@
       }
     });
 
+    const fmtBytes = (n) => {
+      if (!n || n <= 0) return "0 MB";
+      if (n >= 1024 * 1024 * 1024) return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
+      return `${n} B`;
+    };
+    const fmtSpeed = (bps) => {
+      if (!bps || bps <= 0) return "";
+      if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(2)} MB/s`;
+      if (bps >= 1024) return `${(bps / 1024).toFixed(0)} KB/s`;
+      return `${bps} B/s`;
+    };
+    const fmtEta = (secs) => {
+      if (secs === null || secs === undefined || secs < 0) return "";
+      if (secs < 60) return `${secs}s`;
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      return `${m}m ${s}s`;
+    };
+
+    const setInstallButtonsDisabled = (disabled) => {
+      const fpBtn = $("set-install-fp");
+      const cftBtn = $("set-install-cft");
+      if (fpBtn) fpBtn.disabled = disabled;
+      if (cftBtn) cftBtn.disabled = disabled;
+    };
+
+    const renderDownloadProgress = (p) => {
+      const card = $("dl-progress-card");
+      if (!card || !p) return;
+      card.classList.remove("hidden", "is-done", "is-error");
+
+      const titleEl = $("dl-progress-title");
+      const pctEl = $("dl-progress-pct");
+      const fillEl = $("dl-progress-fill");
+      const bytesEl = $("dl-progress-bytes");
+      const srcEl = $("dl-progress-source");
+      const speedEl = $("dl-progress-speed");
+
+      const kindName =
+        p.kind === "fingerprint_chromium"
+          ? `C++ Fingerprint Kernel${p.version ? ` v${p.version}` : ""}`
+          : p.kind === "cft"
+          ? `Chrome for Testing${p.version ? ` v${p.version}` : ""}`
+          : "";
+
+      fillEl.classList.remove("indeterminate");
+
+      if (p.stage === "connecting") {
+        titleEl.textContent = `${t("dl_stage_connecting")}${kindName ? ` (${kindName})` : ""}`;
+        pctEl.textContent = "...";
+        fillEl.classList.add("indeterminate");
+        bytesEl.textContent = "0 MB";
+        speedEl.textContent = "";
+      } else if (p.stage === "downloading") {
+        titleEl.textContent = `${t("dl_stage_downloading")}${kindName ? ` · ${kindName}` : ""}`;
+        if (p.total_bytes > 0) {
+          const pct = Math.max(0, Math.min(99.9, Number(p.percent) || 0));
+          pctEl.textContent = `${pct.toFixed(1)}%`;
+          fillEl.style.width = `${pct.toFixed(1)}%`;
+          bytesEl.textContent = `${fmtBytes(p.downloaded_bytes)} / ${fmtBytes(p.total_bytes)}`;
+        } else {
+          pctEl.textContent = fmtBytes(p.downloaded_bytes);
+          fillEl.classList.add("indeterminate");
+          bytesEl.textContent = fmtBytes(p.downloaded_bytes);
+        }
+        const parts = [];
+        const sp = fmtSpeed(p.speed_bps);
+        if (sp) parts.push(sp);
+        const eta = fmtEta(p.eta_secs);
+        if (eta && p.total_bytes > 0) parts.push(`${t("dl_eta_prefix")} ${eta}`);
+        speedEl.textContent = parts.join(" · ");
+      } else if (p.stage === "extracting") {
+        titleEl.textContent = `${t("dl_stage_extracting")}${kindName ? ` (${kindName})` : ""}`;
+        pctEl.textContent = `${(Number(p.percent) || 95).toFixed(0)}%`;
+        fillEl.style.width = `${(Number(p.percent) || 95).toFixed(0)}%`;
+        bytesEl.textContent = p.total_bytes > 0 ? `${fmtBytes(p.downloaded_bytes)} / ${fmtBytes(p.total_bytes)}` : fmtBytes(p.downloaded_bytes);
+        speedEl.textContent = "";
+      } else if (p.stage === "done") {
+        card.classList.add("is-done");
+        titleEl.textContent = `✓ ${t("dl_stage_done")}${kindName ? ` · ${kindName}` : ""}`;
+        pctEl.textContent = "100%";
+        fillEl.style.width = "100%";
+        bytesEl.textContent = p.total_bytes > 0 ? fmtBytes(p.total_bytes) : "";
+        speedEl.textContent = "";
+      } else if (p.stage === "error") {
+        card.classList.add("is-error");
+        titleEl.textContent = `✕ ${t("dl_stage_error")}`;
+        pctEl.textContent = "ERR";
+        fillEl.style.width = "100%";
+        bytesEl.textContent = p.message || "";
+        speedEl.textContent = "";
+      }
+
+      if (p.source) {
+        srcEl.textContent = p.source;
+        srcEl.classList.remove("hidden");
+      } else {
+        srcEl.classList.add("hidden");
+      }
+    };
+
+    let dlPollTimer = null;
+    const stopProgressPoll = () => {
+      if (dlPollTimer) {
+        clearInterval(dlPollTimer);
+        dlPollTimer = null;
+      }
+    };
+    const startProgressPoll = (onFinished) => {
+      stopProgressPoll();
+      const tick = async () => {
+        if (!$("dl-progress-card")) {
+          stopProgressPoll();
+          return;
+        }
+        try {
+          const p = await api("/api/v1/chromium/install-progress");
+          if (p && p.stage && p.stage !== "idle") {
+            renderDownloadProgress(p);
+          }
+          if (p && !p.active && (p.stage === "done" || p.stage === "error")) {
+            stopProgressPoll();
+            if (typeof onFinished === "function") onFinished(p);
+          }
+        } catch (_) {}
+      };
+      tick();
+      dlPollTimer = setInterval(tick, 300);
+    };
+
+    // 若关闭弹窗前已有后台下载正在进行，重开设置弹窗时自动恢复显示实时进度条
+    api("/api/v1/chromium/install-progress")
+      .then((p) => {
+        if (p && p.active && $("dl-progress-card")) {
+          setInstallButtonsDisabled(true);
+          renderDownloadProgress(p);
+          startProgressPoll(async (doneP) => {
+            setInstallButtonsDisabled(false);
+            if (doneP.stage === "done" && doneP.result_path && $("set-chromium")) {
+              $("set-chromium").value = doneP.result_path;
+              if (doneP.kind === "fingerprint_chromium") {
+                cfg.fp_chromium_installed = true;
+                cfg.fp_chromium_path = doneP.result_path;
+              } else if (doneP.kind === "cft") {
+                cfg.cft_installed = true;
+                cfg.cft_path = doneP.result_path;
+              }
+              await refreshData(true);
+            }
+          });
+        }
+      })
+      .catch(() => {});
+
     $("set-install-fp").addEventListener("click", async () => {
       if (cfg.fp_chromium_installed && cfg.fp_chromium_path) {
         $("set-chromium").value = cfg.fp_chromium_path;
         toast("Switched to installed C++ Fingerprint Kernel (click Save to apply)", false);
         return;
       }
-      const btn = $("set-install-fp");
       const lbl = $("txt-install-fp");
-      btn.disabled = true;
-      lbl.textContent = "Downloading & installing C++ Fingerprint Kernel (~140MB)...";
+      setInstallButtonsDisabled(true);
+      lbl.textContent = `${t("dl_stage_downloading")} (v${cfg.recommended_fp_chromium_version || ""})...`;
+      renderDownloadProgress({
+        active: true,
+        kind: "fingerprint_chromium",
+        version: cfg.recommended_fp_chromium_version || "",
+        stage: "connecting",
+        source: "",
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0,
+      });
+      startProgressPoll();
       try {
         const r = await api("/api/v1/chromium/install-fp", { method: "POST" });
+        stopProgressPoll();
         if (r.path) {
-          $("set-chromium").value = r.path;
+          cfg.fp_chromium_installed = true;
+          cfg.fp_chromium_path = r.path;
+          if ($("set-chromium")) $("set-chromium").value = r.path;
+          renderDownloadProgress({
+            active: false,
+            kind: "fingerprint_chromium",
+            version: r.version || cfg.recommended_fp_chromium_version || "",
+            stage: "done",
+            source: "",
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 100,
+          });
           toast(`C++ Fingerprint Kernel ${r.version} installed & activated!`, false);
           await refreshData(true);
         }
       } catch (e) {
+        stopProgressPoll();
+        renderDownloadProgress({
+          active: false,
+          kind: "fingerprint_chromium",
+          version: cfg.recommended_fp_chromium_version || "",
+          stage: "error",
+          message: e.message,
+        });
         toast(e.message, true);
       } finally {
-        btn.disabled = false;
-        lbl.textContent = `${t("btn_install_fp_chromium")} (v${cfg.recommended_fp_chromium_version || ""})`;
+        setInstallButtonsDisabled(false);
+        if (lbl) lbl.textContent = `${t("btn_install_fp_chromium")} (v${cfg.recommended_fp_chromium_version || ""})`;
       }
     });
 
@@ -1954,26 +2176,65 @@
     }
 
     $("set-install-cft").addEventListener("click", async () => {
-      const btn = $("set-install-cft");
+      if (cfg.cft_installed && cfg.cft_path) {
+        $("set-chromium").value = cfg.cft_path;
+        toast("Switched to installed Chrome for Testing 134 (click Save to apply)", false);
+        return;
+      }
       const lbl = $("txt-install-cft");
-      btn.disabled = true;
-      lbl.textContent = "Downloading & extracting Chrome for Testing (~150MB)...";
+      setInstallButtonsDisabled(true);
+      lbl.textContent = `${t("dl_stage_downloading")} (v${cfg.recommended_cft_version || "134"})...`;
+      renderDownloadProgress({
+        active: true,
+        kind: "cft",
+        version: cfg.recommended_cft_version || "134",
+        stage: "connecting",
+        source: "",
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0,
+      });
+      startProgressPoll();
       try {
         const r = await api("/api/v1/chromium/install", { method: "POST" });
+        stopProgressPoll();
         if (r.path) {
-          $("set-chromium").value = r.path;
+          cfg.cft_installed = true;
+          cfg.cft_path = r.path;
+          if ($("set-chromium")) $("set-chromium").value = r.path;
+          renderDownloadProgress({
+            active: false,
+            kind: "cft",
+            version: r.version || cfg.recommended_cft_version || "",
+            stage: "done",
+            source: "",
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 100,
+          });
           toast(`Chromium ${r.version} installed: ${r.path}`, false);
           await refreshData(true);
         }
       } catch (e) {
+        stopProgressPoll();
+        renderDownloadProgress({
+          active: false,
+          kind: "cft",
+          version: cfg.recommended_cft_version || "",
+          stage: "error",
+          message: e.message,
+        });
         toast(e.message, true);
       } finally {
-        btn.disabled = false;
-        lbl.textContent = t("btn_install_chromium");
+        setInstallButtonsDisabled(false);
+        if (lbl) lbl.textContent = t("btn_install_chromium");
       }
     });
 
-    $("m-cancel").addEventListener("click", closeModal);
+    $("m-cancel").addEventListener("click", () => {
+      stopProgressPoll();
+      closeModal();
+    });
     $("m-save-set").addEventListener("click", async () => {
       try {
         await api("/api/v1/settings", {

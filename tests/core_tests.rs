@@ -578,6 +578,24 @@ async fn test_l1_rest_api_flow() {
         .clone()
         .oneshot(
             Request::builder()
+                .uri("/api/v1/chromium/install-progress")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let dl_body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let dl_val: serde_json::Value = serde_json::from_slice(&dl_body).unwrap();
+    assert_eq!(dl_val["active"], false);
+    assert_eq!(dl_val["stage"], "idle");
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
                 .method("POST")
                 .uri("/api/v1/profiles/stop-all")
                 .body(Body::empty())
