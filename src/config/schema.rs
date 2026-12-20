@@ -185,7 +185,7 @@ pub struct NetworkProxyCfg {
     pub webrtc: WebRTCConfig,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProxyConfig {
     pub enabled: bool,
     pub protocol: String,
@@ -197,6 +197,8 @@ pub struct ProxyConfig {
     pub username: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub password: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ssh_private_key_path: String,
     #[serde(default = "default_true")]
     pub local_bridge_enabled: bool,
     #[serde(default = "default_true")]

@@ -45,12 +45,15 @@ impl PlatformAdapter for DarwinAdapter {
         }
         let home = env::var("HOME").unwrap_or_default();
         let candidates = vec![
+            data_dir.join("chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+            data_dir.join("chromium/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
             data_dir.join("chromium/Chromium.app/Contents/MacOS/Chromium"),
             data_dir.join("chromium/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
             PathBuf::from("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+            PathBuf::from("/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+            PathBuf::from(&home).join("Applications/Chromium.app/Contents/MacOS/Chromium"),
             PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
             PathBuf::from("/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary"),
-            PathBuf::from(&home).join("Applications/Chromium.app/Contents/MacOS/Chromium"),
             PathBuf::from(&home).join("Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
         ];
         for c in candidates {
@@ -114,15 +117,21 @@ impl ProcessHandle for PosixHandle {
     }
 
     fn terminate(&self, graceful_timeout: Duration) -> Result<()> {
-        let pgid = -(self.pid as libc::pid_t);
+        let main_pid = self.pid as libc::pid_t;
+        let pgid = -main_pid;
+        // 先仅向主浏览器进程发送 SIGTERM，让 Chromium 优雅把当前打开的所有标签页与会话刷盘至 Default/Sessions
         unsafe {
-            libc::kill(pgid, libc::SIGTERM);
+            libc::kill(main_pid, libc::SIGTERM);
         }
         let deadline = Instant::now() + graceful_timeout;
         while Instant::now() < deadline {
-            let alive = unsafe { libc::kill(pgid, 0) == 0 };
-            if !alive {
-                return Ok(());
+            let main_alive = unsafe { libc::kill(main_pid, 0) == 0 };
+            if !main_alive {
+                // 主进程已优雅退出，再确保进程组无残留
+                let group_alive = unsafe { libc::kill(pgid, 0) == 0 };
+                if !group_alive {
+                    return Ok(());
+                }
             }
             thread::sleep(Duration::from_millis(80));
         }

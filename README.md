@@ -30,12 +30,12 @@
 
 ## Features
 
-- **Isolated Multi-Profile Workspaces**: Each profile runs in its own isolated `--user-data-dir` with an independent deterministic fingerprint seed, cookies, and storage — switch or run multiple workspaces side by side.
-- **Full-Spectrum Fingerprint Inspector & Editor**: Inspect and customize OS, User-Agent, Client Hints, CPU/RAM, screen resolution & DPR, WebGL/WebGPU, Canvas, Audio, fonts, locale, timezone, geolocation, and WebRTC. Supports built-in real device presets as well as pluggable `BrowserForge` / `fpgen` generators with automatic consistency validation.
-- **Zero-MITM Authenticated Proxy Bridge**: Built-in local proxy bridge supports authenticated **HTTP / HTTPS / SOCKS5** (with remote DNS) without intercepting or decrypting TLS — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints.
+- **Isolated Multi-Profile Workspaces & Session Persistence**: Each profile runs in its own isolated `--user-data-dir` with an independent deterministic fingerprint seed, cookies, and storage. Automatically remembers open browser tabs on close and restores them seamlessly on next launch.
+- **Deep Fingerprint Runtime & One-Click Chromium Setup**: Built-in per-profile MV3 fingerprint engine synchronizes HTTP `User-Agent` / `Sec-CH-UA*` / `Accept-Language` headers with `MAIN`-world JS (`NavigatorUAData`, hardware, screen/DPR, WebGL/WebGPU, deterministic Canvas/Audio/TextMetrics farbling, fonts, timezone/DST, geolocation, WebRTC) plus **synchronous `iframe` and `Worker` thread penetration**. Includes one-click **Chrome for Testing 134** installation right inside Settings.
+- **Zero-MITM Proxy Bridge (HTTP / HTTPS / SOCKS5 / SSH)**: Built-in local proxy bridge supports authenticated **HTTP / HTTPS / SOCKS5** and native **SSH tunnels** (password or OpenSSH/PEM private key, zero external `ssh` binary) with remote DNS — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints without MITM.
 - **Exit IP, Timezone & Locale Alignment**: One-click exit IP preflight automatically aligns timezone, geolocation, and WebRTC IP; synchronizes browser UI and web language (`en-US`, `ja-JP`, `zh-CN`, etc.) across platforms.
-- **100% Local-First & Portable**: All profiles, credentials, and cookies stay strictly on your machine. Includes ZIP profile backup/restore, Cookie-Editor JSON / Netscape `cookies.txt` import & export, built-in translation extension, and optional local-only automation (`Patchright` / `nodriver` / `Zendriver`, disabled by default).
-- **Multi-Language Desktop App**: Native desktop app for macOS, Windows, and Linux with live UI switching between **English**, **简体中文**, and **日本語**.
+- **Batch Operations & Cross-Machine Portability**: Multi-select profiles for one-click **batch proxy configuration** and **multi-profile bundle ZIP export/import** (migrating full configs, cookies, login states, and saved tab sessions to another machine). Also supports Cookie-Editor JSON / Netscape `cookies.txt`, built-in translation extension, and optional local-only automation (`Patchright` / `nodriver` / `Zendriver`, disabled by default).
+- **Clean Collapsible Multi-Language Desktop App**: Native desktop app for macOS, Windows, and Linux with collapsible icon rail & on-demand fingerprint inspector, plus live UI switching between **English**, **简体中文**, and **日本語**.
 
 ---
 
@@ -75,7 +75,7 @@ Pre-built desktop packages are available on the **[Releases](https://github.com/
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **Requirements**: A local Chromium or Google Chrome installation (configurable in **Settings**).  
+> **Requirements**: A Chromium / Chrome for Testing binary (can be installed with one click inside **Settings** for full deep fingerprint support).  
 > **macOS Note**: For unsigned open-source builds, run `xattr -cr /Applications/KuroMask.app` once if Gatekeeper prompts on first launch.
 
 ---
@@ -93,7 +93,7 @@ cargo build --release
 ./target/release/kuromask
 
 # Optional: package macOS KuroMask.app + DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.0.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
 
 # Optional: run headless local API + Web UI on 127.0.0.1:17980
 ./target/release/kuromask --headless

@@ -1,3 +1,5 @@
+pub mod fp_guard;
+
 use crate::config::ProfileConfig;
 use anyhow::{anyhow, Result};
 use std::fs;
@@ -37,6 +39,10 @@ impl ExtensionManager {
 
     pub fn prepare_profile_extensions(&self, cfg: &ProfileConfig) -> Result<Vec<PathBuf>> {
         let mut dirs = Vec::new();
+        // 1. 始终挂载 Profile 专属 MV3 深度指纹仿真扩展（HTTP Client Hints + MAIN world + Worker/iframe 穿透）
+        let fp_ext = fp_guard::prepare_fp_guard_extension(&self.data_dir, cfg)?;
+        dirs.push(fp_ext);
+
         let bt = &cfg.extension_preset.builtin_translate;
         if bt.enabled {
             let mut src = self.builtin_translate_dir();

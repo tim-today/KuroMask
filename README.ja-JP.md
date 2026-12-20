@@ -30,12 +30,12 @@
 
 ## 主な機能
 
-- **完全分離されたマルチプロファイル**: 各プロファイルに独立した `--user-data-dir`、決定論的指紋シード、Cookie を割り当て、並行起動やグループ切替をスムーズに行えます。
-- **全次元指紋インスペクター＆エディタ**: OS・UA・Client Hints・CPU/メモリ・画面解像度/DPR・WebGL/WebGPU・Canvas・Audio・フォント・言語・タイムゾーン・位置情報・WebRTC を一覧表示・詳細編集可能。実機プリセットおよび `BrowserForge` / `fpgen` 連携と整合性チェックを搭載。
-- **ゼロ MITM 認証プロキシブリッジ**: 認証付き **HTTP / HTTPS / SOCKS5**（リモート DNS 対応）をローカル透過中継。TLS 復号を行わず Chromium ネイティブの TLS / HTTP/2 指紋をそのまま維持します。
+- **完全分離されたマルチプロファイル＆タブ自動復元**: 各プロファイルに独立した `--user-data-dir`、決定論的指紋シード、Cookie を割り当て。終了時に開いていたタブを記憶し、次回起動時に自動で復元します。
+- **深層指紋エンジン＆ワンクリック Chromium 導入**: プロファイル専用の MV3 エンジンが HTTP `User-Agent` / `Sec-CH-UA*` ヘッダーと `MAIN` ワールド JS（`NavigatorUAData`・ハードウェア・画面/DPR・WebGL/WebGPU・Canvas/Audio/TextMetrics 決定論的ノイズ・フォント・タイムゾーン/DST・位置情報・WebRTC）を同期し、**同期 `iframe` および `Worker` スレッドにも貫通適用**。設定画面から **Chrome for Testing 134** をワンクリックで導入できます。
+- **ゼロ MITM マルチプロトコルブリッジ（HTTP / HTTPS / SOCKS5 / SSH）**: 認証付き **HTTP / HTTPS / SOCKS5** および純 Rust **SSH トンネル**（パスワード・OpenSSH/PEM 秘密鍵対応、リモート DNS）をローカル透過中継。TLS 復号を行わずネイティブ TLS / HTTP/2 指紋を維持します。
 - **出口 IP・タイムゾーン・言語の自動整合**: 出口 IP 事前チェックでタイムゾーン・位置情報・WebRTC IP を自動整合し、`ja-JP` / `en-US` / `zh-CN` 等のブラウザ表示言語も確実に反映します。
-- **完全ローカル保存＆バックアップ**: すべてのデータはローカル完結。ZIP バックアップ入出力、Cookie-Editor JSON / Netscape 形式の相互変換、内蔵翻訳拡張、およびオンデマンド自動化（`Patchright` / `nodriver` / `Zendriver`、デフォルト無効）に対応。
-- **多言語ネイティブデスクトップアプリ**: macOS / Windows / Linux に対応し、UI 言語を **English**・**简体中文**・**日本語** 間でリアルタイム切替可能。
+- **一括操作＆別マシンへの完全移行**: 複数選択による**プロキシ一括設定**および**一括バンドル ZIP 出力・復元**（設定・Cookie・ログイン状態・保存タブごと移行可能）に対応。内蔵翻訳拡張やオンデマンド自動化（`Patchright` / `nodriver` / `Zendriver`、デフォルト無効）も備えています。
+- **省スペース折りたたみ式・多言語デスクトップアプリ**: 左アイコンレールと右オンデマンド検査パネルを折りたたみ可能。**English**・**简体中文**・**日本語** をリアルタイム切替できます。
 
 ---
 
@@ -75,7 +75,7 @@
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **動作要件**: ローカルに Chromium または Google Chrome が必要です（設定画面から自動検出またはパス指定可能）。  
+> **動作要件**: Chromium / Chrome for Testing（設定画面からワンクリック導入可能、完全指紋エンジン対応）。  
 > **macOS 補足**: 初回起動時に Gatekeeper の警告が出た場合は `xattr -cr /Applications/KuroMask.app` を実行してください。
 
 ---

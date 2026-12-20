@@ -1,3 +1,4 @@
+pub mod chromium_dl;
 pub mod launcher;
 
 use crate::config::AppConfig;

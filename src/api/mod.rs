@@ -92,6 +92,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
             get(handle_get_settings).put(handle_update_settings),
         )
         .route("/api/v1/chromium/detect", post(handle_detect_chromium))
+        .route("/api/v1/chromium/install", post(handle_install_chromium))
         .route("/api/v1/open-url", post(handle_open_url))
         .route("/api/v1/presets", get(handle_presets))
         .route("/api/v1/fingerprint/providers", get(handle_providers))
@@ -104,8 +105,12 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         )
         .route("/api/v1/profiles/stop-all", post(handle_stop_all))
         .route("/api/v1/profiles/import", post(handle_import_zip))
+        .route("/api/v1/profiles/export-batch", post(handle_export_batch_zip))
+        .route("/api/v1/profiles/batch-proxy", post(handle_batch_proxy))
         .route("/api/v1/dialog/pick-chromium", post(handle_dialog_pick_chromium))
+        .route("/api/v1/dialog/pick-ssh-key", post(handle_dialog_pick_ssh_key))
         .route("/api/v1/dialog/import-zip", post(handle_dialog_import_zip))
+        .route("/api/v1/dialog/export-batch", post(handle_dialog_export_batch))
         .route(
             "/api/v1/dialog/export-zip/{id}",
             post(handle_dialog_export_zip),
@@ -189,10 +194,17 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
     let st = &rst.app;
     let cfg = st.app_cfg.read().unwrap().clone();
     let chromium = st.rt_mgr.resolve_chromium_path();
+    let is_branded = chromium
+        .as_ref()
+        .map(|p| crate::runtime::chromium_dl::is_branded_google_chrome(p))
+        .unwrap_or(false);
     Json(json!({
         "chromium_path": cfg.chromium_path,
         "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
         "chromium_detected": chromium.is_ok(),
+        "chromium_is_branded_chrome": is_branded,
+        "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
+        "recommended_cft_version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
         "listen_addr": cfg.listen_addr,
         "data_dir": cfg.data_dir,
         "locale": cfg.locale,
@@ -253,10 +265,38 @@ async fn handle_detect_chromium(State(st): State<AppState>) -> Response {
     match st.adapter.detect_chromium(&data_dir) {
         Ok(p) => (
             StatusCode::OK,
-            Json(json!({ "detected": true, "path": p.display().to_string() })),
+            Json(json!({
+                "detected": true,
+                "path": p.display().to_string(),
+                "is_branded_chrome": crate::runtime::chromium_dl::is_branded_google_chrome(&p),
+            })),
         )
             .into_response(),
         Err(e) => err_json(StatusCode::NOT_FOUND, e.to_string()),
+    }
+}
+
+async fn handle_install_chromium(State(st): State<AppState>) -> Response {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    match crate::runtime::chromium_dl::download_and_install_chromium(&data_dir).await {
+        Ok(bin_path) => {
+            let path_str = bin_path.display().to_string();
+            {
+                let mut cfg = st.app_cfg.write().unwrap();
+                cfg.chromium_path = path_str.clone();
+                let _ = save_app_config(&cfg);
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "installed": true,
+                    "path": path_str,
+                    "version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
     }
 }
 
@@ -343,14 +383,234 @@ async fn handle_dialog_import_zip(State(rst): State<RouterState>) -> Response {
         Ok(b) => b,
         Err(e) => return err_json(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    match rst.app.store.import_zip_bytes(&bytes, false) {
-        Ok(profile) => (
-            StatusCode::CREATED,
-            Json(json!({ "cancelled": false, "profile": profile })),
-        )
-            .into_response(),
+    match rst.app.store.import_zip_all_bytes(&bytes, false) {
+        Ok(profiles) => {
+            let first = profiles.first().cloned();
+            (
+                StatusCode::CREATED,
+                Json(json!({
+                    "cancelled": false,
+                    "count": profiles.len(),
+                    "profile": first,
+                    "profiles": profiles,
+                })),
+            )
+                .into_response()
+        }
         Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
     }
+}
+
+async fn handle_dialog_pick_ssh_key(State(rst): State<RouterState>) -> Response {
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::PickFile {
+        title: "Select SSH Private Key File".into(),
+        filter_name: None,
+        extensions: vec![],
+        reply: tx,
+    });
+    match rx.await {
+        Ok(Some(path)) => (
+            StatusCode::OK,
+            Json(json!({ "cancelled": false, "path": path.display().to_string() })),
+        )
+            .into_response(),
+        Ok(None) => (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog cancelled".into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct BatchIdsReq {
+    profile_ids: Vec<String>,
+}
+
+async fn handle_export_batch_zip(
+    State(st): State<AppState>,
+    Json(req): Json<BatchIdsReq>,
+) -> Response {
+    if req.profile_ids.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "No profiles selected".into());
+    }
+    for id in &req.profile_ids {
+        if st.rt_mgr.status(id).running {
+            return err_json(
+                StatusCode::CONFLICT,
+                format!("Stop running profile ({}) before exporting ZIP", id),
+            );
+        }
+    }
+    match st.store.export_bundle_zip_bytes(&req.profile_ids) {
+        Ok(bytes) => {
+            let fname = if req.profile_ids.len() == 1 {
+                format!("{}-backup.zip", req.profile_ids[0])
+            } else {
+                format!("kuromask-bundle-{}-profiles.zip", req.profile_ids.len())
+            };
+            (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, "application/zip".to_string()),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{}\"", fname),
+                    ),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+async fn handle_dialog_export_batch(
+    State(rst): State<RouterState>,
+    Json(req): Json<BatchIdsReq>,
+) -> Response {
+    let st = &rst.app;
+    if req.profile_ids.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "No profiles selected".into());
+    }
+    for id in &req.profile_ids {
+        if st.rt_mgr.status(id).running {
+            let name = st
+                .store
+                .get(id)
+                .map(|p| p.name)
+                .unwrap_or_else(|_| id.clone());
+            return err_json(
+                StatusCode::CONFLICT,
+                format!("Stop running profile '{}' before exporting ZIP", name),
+            );
+        }
+    }
+    let Some(bridge) = &rst.ui_bridge else {
+        return err_json(
+            StatusCode::NOT_IMPLEMENTED,
+            "Native file dialog unavailable in headless mode".into(),
+        );
+    };
+    let default_name = if req.profile_ids.len() == 1 {
+        let name = st
+            .store
+            .get(&req.profile_ids[0])
+            .map(|p| p.name)
+            .unwrap_or_else(|_| req.profile_ids[0].clone());
+        let safe: String = name
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        format!("{}-backup.zip", safe)
+    } else {
+        format!("kuromask-bundle-{}-profiles.zip", req.profile_ids.len())
+    };
+    let (tx, rx) = oneshot::channel();
+    bridge(UiCommand::SaveFile {
+        title: "Export Selected Profiles ZIP".into(),
+        file_name: default_name,
+        filter_name: Some("ZIP Archive".into()),
+        extensions: vec!["zip".into()],
+        reply: tx,
+    });
+    let dest = match rx.await {
+        Ok(Some(p)) => p,
+        Ok(None) => return (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
+        Err(_) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog failed".into()),
+    };
+    match st.store.export_bundle_zip_bytes(&req.profile_ids) {
+        Ok(bytes) => match fs::write(&dest, bytes) {
+            Ok(()) => (
+                StatusCode::OK,
+                Json(json!({
+                    "cancelled": false,
+                    "count": req.profile_ids.len(),
+                    "path": dest.display().to_string(),
+                })),
+            )
+                .into_response(),
+            Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        },
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct BatchProxyReq {
+    profile_ids: Vec<String>,
+    proxy: ProxyConfig,
+}
+
+async fn handle_batch_proxy(
+    State(st): State<AppState>,
+    Json(mut req): Json<BatchProxyReq>,
+) -> Response {
+    if req.profile_ids.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "No profiles selected".into());
+    }
+    let proto = req.proxy.protocol.trim().to_ascii_lowercase();
+    req.proxy.protocol = if proto.is_empty() {
+        "direct".to_string()
+    } else {
+        proto
+    };
+    req.proxy.enabled = req.proxy.protocol != "direct";
+    req.proxy.tls_mitm_forbidden = true;
+    if req.proxy.protocol == "ssh" {
+        if req.proxy.port == 0 {
+            req.proxy.port = 22;
+        }
+        req.proxy.local_bridge_enabled = true;
+        req.proxy.remote_dns = true;
+    }
+
+    if req.proxy.enabled && (req.proxy.host.trim().is_empty() || req.proxy.port == 0) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "Proxy host and port are required".into(),
+        );
+    }
+    if req.proxy.protocol == "ssh" && req.proxy.username.trim().is_empty() {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "SSH username is required".into(),
+        );
+    }
+
+    let mut updated = 0usize;
+    let mut failed = Vec::new();
+    for id in &req.profile_ids {
+        match st.store.get(id) {
+            Ok(mut cfg) => {
+                cfg.network_and_proxy.proxy = req.proxy.clone();
+                // 切换代理后清空旧出口 IP 缓存，避免显示陈旧归属地
+                cfg.network_and_proxy.ip_preflight.last_exit_ip.clear();
+                cfg.network_and_proxy.ip_preflight.last_country_code.clear();
+                cfg.network_and_proxy.ip_preflight.last_region.clear();
+                cfg.network_and_proxy.ip_preflight.last_city.clear();
+                cfg.network_and_proxy.ip_preflight.last_isp.clear();
+                cfg.network_and_proxy.ip_preflight.last_checked_at.clear();
+                if let Err(e) = st.store.update(&cfg) {
+                    failed.push(format!("{}: {}", id, e));
+                } else {
+                    updated += 1;
+                }
+            }
+            Err(e) => failed.push(format!("{}: {}", id, e)),
+        }
+    }
+
+    (
+        StatusCode::OK,
+        Json(json!({ "updated": updated, "failed": failed })),
+    )
+        .into_response()
 }
 
 async fn handle_dialog_export_zip(
@@ -462,9 +722,13 @@ async fn handle_dialog_export_cookies(
 async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
     let cfg = st.app_cfg.read().unwrap().clone();
     let chromium = st.rt_mgr.resolve_chromium_path();
+    let is_branded = chromium
+        .as_ref()
+        .map(|p| crate::runtime::chromium_dl::is_branded_google_chrome(p))
+        .unwrap_or(false);
     Json(json!({
         "status": "ok",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "os": st.adapter.os_name(),
         "arch": st.adapter.arch_name(),
         "listen_addr": cfg.listen_addr,
@@ -472,6 +736,8 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
         "locale": cfg.locale,
         "host_cjk_fonts": st.adapter.host_cjk_fallback_fonts(),
         "chromium_detected": chromium.is_ok(),
+        "chromium_is_branded_chrome": is_branded,
+        "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
         "chromium_path": chromium.map(|p| p.display().to_string()).unwrap_or_default(),
         "running_count": st.rt_mgr.running_count(),
     }))
@@ -981,8 +1247,19 @@ async fn handle_import_zip(
         .get("regenerate_seed")
         .map(|s| s == "true")
         .unwrap_or(false);
-    match st.store.import_zip_bytes(&body, regen) {
-        Ok(imported) => (StatusCode::CREATED, Json(json!({ "profile": imported }))).into_response(),
+    match st.store.import_zip_all_bytes(&body, regen) {
+        Ok(imported) => {
+            let first = imported.first().cloned();
+            (
+                StatusCode::CREATED,
+                Json(json!({
+                    "count": imported.len(),
+                    "profile": first,
+                    "profiles": imported,
+                })),
+            )
+                .into_response()
+        }
         Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
     }
 }

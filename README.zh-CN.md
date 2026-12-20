@@ -30,12 +30,12 @@
 
 ## 核心特性
 
-- **多环境强隔离**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储，支持多开并行与快速分组切换。
-- **全维度指纹检视与编辑**：直观查看并自定义系统、UA、Client Hints、CPU/内存、分辨率与 DPR、WebGL/WebGPU、Canvas、Audio、字体、语言、时区、地理位置及 WebRTC；支持内置真机预设与 `BrowserForge` / `fpgen` 生成，并自动执行一致性校验。
-- **零 MITM 认证代理桥**：内置本地代理转发桥，支持带账密认证的 **HTTP / HTTPS / SOCKS5**（含远端 DNS），全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
-- **出口 IP、时区与语言对齐**：一键预检出口 IP 并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
-- **100% 本地优先与便携备份**：所有配置、代理与 Cookies 仅保存在本地。支持 ZIP 环境备份导入导出、Cookie-Editor JSON / Netscape `cookies.txt` 互转、内置轻量翻译扩展，以及按需开启的本地自动化接口（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
-- **跨平台多语言桌面应用**：支持 macOS、Windows、Linux 原生运行，界面支持 **English**、**简体中文**、**日本語** 实时切换。
+- **多环境强隔离与标签页自动恢复**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储；关闭浏览器自动记住打开的标签页，下次启动无缝恢复上次页面。
+- **全维度深度指纹仿真与一键内核安装**：内置 Profile 专属 MV3 指纹引擎，同步改写 HTTP `User-Agent` / `Sec-CH-UA*` / `Accept-Language` 请求头与 `MAIN` world JS（`NavigatorUAData`、硬件、屏幕/DPR、WebGL/WebGPU、确定性 Canvas/Audio/TextMetrics 微扰、字体、时区/DST、地理位置、WebRTC），并支持**同步 `iframe` 与 `Worker` 线程穿透**；设置内置一键下载安装 **Chrome for Testing 134**（国内高速镜像）。
+- **零 MITM 多协议代理桥（HTTP / HTTPS / SOCKS5 / SSH）**：内置本地透明转发桥，原生支持带账密 **HTTP / HTTPS / SOCKS5** 与纯 Rust **SSH 隧道代理**（支持密码及 OpenSSH/PEM 私钥，零外部 `ssh` 依赖、远端 DNS），全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
+- **出口 IP、时区与语言对齐**：一键预检出口 IP（含 SSH 隧道出口）并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
+- **多选批量操作与跨机完整迁移**：支持多选环境一键**批量配置网络代理**及**批量打包导出跨机迁移 Bundle ZIP**（完整保留指纹配置、代理、Cookies、登录态与已保存标签页，另一台电脑导入即可继续使用）；内置翻译扩展与按需开启的本地自动化（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
+- **极简双侧可收起多语言桌面应用**：支持 macOS、Windows、Linux 原生运行，左侧默认极简图标栏、右侧按需展开指纹检视器，界面支持 **English**、**简体中文**、**日本語** 实时切换。
 
 ---
 
@@ -75,7 +75,7 @@
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **运行依赖**：需要本地安装 Chromium 或 Google Chrome（可在应用「设置」中自动探测或手动指定路径）。  
+> **运行依赖**：推荐使用 Chromium / Chrome for Testing 内核（可在应用「设置」中一键高速下载安装，解锁完整深度指纹仿真）。  
 > **macOS 提示**：开源未签名包首次打开如提示安全拦截，执行一次 `xattr -cr /Applications/KuroMask.app` 即可。
 
 ---
@@ -93,7 +93,7 @@ cargo build --release
 ./target/release/kuromask
 
 # 可选：本地打包 macOS KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.0.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
 
 # 可选：无头模式运行本地 API 与 Web 界面（127.0.0.1:17980）
 ./target/release/kuromask --headless

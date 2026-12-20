@@ -137,6 +137,7 @@ impl PresetPoolProvider {
                     port: 0,
                     username: String::new(),
                     password: String::new(),
+                    ssh_private_key_path: String::new(),
                     local_bridge_enabled: true,
                     tls_mitm_forbidden: true,
                     remote_dns: true,

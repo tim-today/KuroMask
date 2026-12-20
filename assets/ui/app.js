@@ -6,7 +6,10 @@
       app_subtitle: "Isolated Multi-Profile Workspaces · Zero-MITM Native TLS · Instant Switching",
       status_local_only: "Local Only",
       status_chromium_ok: "Chromium Ready",
+      status_chromium_limited: "Chrome (Install Chromium for Full FP)",
       status_chromium_missing: "Chromium Not Found",
+      btn_install_chromium: "One-Click Install Chromium 134 (Full FP)",
+      branded_chrome_warn: "Branded Google Chrome (v137+) blocks --load-extension, so Client Hints / WebGL / Canvas / Worker simulation cannot load. Click below to auto-install Chrome for Testing (fast mirror) for full deep fingerprint simulation.",
       btn_settings: "Settings",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
@@ -95,12 +98,24 @@
       chromium_guide_title: "Chromium Download & Setup Guide",
       chromium_guide_desc: "KuroMask requires a local Chromium / Chrome binary. Recommended installs:",
       auto_guide_title: "Remote Automation & L1/L2 API Reference (127.0.0.1 only)",
+      batch_select_all: "Select All",
+      batch_selected: "selected",
+      batch_clear: "Clear",
+      batch_proxy: "Batch Proxy",
+      batch_export: "Export Selected ZIP",
+      modal_batch_proxy_title: "Batch Configure Network Proxy",
+      btn_apply_batch: "Apply to Selected",
+      ssh_key_label: "SSH Private Key Path (Optional)",
+      ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519.",
     },
     "zh-CN": {
       app_subtitle: "多 Profile 强隔离 · 零 MITM 原生指纹 · 一键快速切换",
       status_local_only: "纯本地模式",
       status_chromium_ok: "Chromium 就绪",
+      status_chromium_limited: "原版 Chrome（点击安装 Chromium 启用完整指纹）",
       status_chromium_missing: "未探测到 Chromium",
+      btn_install_chromium: "一键下载安装 Chromium 134（国内高速镜像 · 完整指纹）",
+      branded_chrome_warn: "当前探测到的是官方品牌版 Google Chrome（137+ 版本已屏蔽 --load-extension），无法加载深层指纹仿真层（Client Hints / WebGL / Canvas / Worker）。点击下方按钮一键安装 Chrome for Testing 即可立即解锁全维度深度指纹隔离。",
       btn_settings: "设置",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
@@ -189,12 +204,24 @@
       chromium_guide_title: "Chromium 下载与安装说明",
       chromium_guide_desc: "KuroMask 需要本地 Chromium / Chrome 内核，推荐安装方式：",
       auto_guide_title: "远程自动化与 L1/L2 本地 API 参考（仅限 127.0.0.1）",
+      batch_select_all: "全选",
+      batch_selected: "个已选",
+      batch_clear: "取消选择",
+      batch_proxy: "批量配置代理",
+      batch_export: "导出所选 ZIP",
+      modal_batch_proxy_title: "批量配置网络代理",
+      btn_apply_batch: "应用到所选环境",
+      ssh_key_label: "SSH 私钥文件路径（可选）",
+      ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。",
     },
     "ja-JP": {
       app_subtitle: "独立マルチプロファイル · Zero-MITM ネイティブ TLS · 即時切替",
       status_local_only: "ローカル専用",
       status_chromium_ok: "Chromium 準備完了",
+      status_chromium_limited: "Chrome 制限中（Chromium 導入推奨）",
       status_chromium_missing: "Chromium 未検出",
+      btn_install_chromium: "Chromium 134 をワンクリック導入（完全指紋対応）",
+      branded_chrome_warn: "Google Chrome 137+ は --load-extension を無効化しているため深層指紋エンジンが動作しません。下のボタンから Chrome for Testing を自動導入してください。",
       btn_settings: "設定",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
@@ -283,6 +310,15 @@
       chromium_guide_title: "Chromium ダウンロード・導入ガイド",
       chromium_guide_desc: "KuroMask にはローカルの Chromium / Chrome が必要です：",
       auto_guide_title: "リモート自動化 & L1/L2 ローカル API (127.0.0.1 専用)",
+      batch_select_all: "すべて選択",
+      batch_selected: "件選択中",
+      batch_clear: "選択解除",
+      batch_proxy: "プロキシ一括設定",
+      batch_export: "選択を ZIP 出力",
+      modal_batch_proxy_title: "ネットワークプロキシ一括設定",
+      btn_apply_batch: "選択プロファイルへ適用",
+      ssh_key_label: "SSH 秘密鍵パス（任意）",
+      ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。",
     }
   };
 
@@ -293,6 +329,9 @@
     presets: [],
     profiles: [], // [{ profile, status }]
     selectedId: null,
+    sidebarOpen: false,
+    inspectorOpen: false,
+    selectedIds: new Set(),
     filterGroup: null,
     runningOnly: false,
     searchQuery: "",
@@ -422,10 +461,14 @@
     const btn = $("btn-chromium-status");
     const dot = $("dot-chromium-status");
     const txt = $("txt-chromium-status");
-    if (h.chromium_detected) {
+    if (h.chromium_detected && h.chromium_supports_fp_ext !== false) {
       btn.className = "pill pill-success";
       dot.className = "dot dot-success";
       txt.textContent = t("status_chromium_ok");
+    } else if (h.chromium_detected && h.chromium_is_branded_chrome) {
+      btn.className = "pill pill-warning";
+      dot.className = "dot dot-warning";
+      txt.textContent = t("status_chromium_limited");
     } else {
       btn.className = "pill pill-warning";
       dot.className = "dot dot-warning";
@@ -434,10 +477,29 @@
   }
 
   function renderSidebar() {
+    const grid = $("workspace-grid");
+    if (grid) grid.classList.toggle("sidebar-open", state.sidebarOpen);
+    const togIcon = $("icon-sidebar-toggle");
+    if (togIcon) {
+      togIcon.innerHTML = state.sidebarOpen
+        ? `<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><path d="m16 9-3 3 3 3"/>`
+        : `<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><path d="m13 9 3 3-3 3"/>`;
+    }
+
     const total = state.profiles.length;
     const runningItems = state.profiles.filter((x) => x.status.running);
     $("count-all").textContent = String(total);
     $("count-running").textContent = String(runningItems.length);
+    const miniAll = $("mini-count-all");
+    if (miniAll) {
+      miniAll.textContent = String(total);
+      miniAll.style.display = !state.sidebarOpen && total > 0 ? "flex" : "none";
+    }
+    const miniRun = $("mini-count-running");
+    if (miniRun) {
+      miniRun.textContent = String(runningItems.length);
+      miniRun.style.display = !state.sidebarOpen && runningItems.length > 0 ? "flex" : "none";
+    }
     $("sidebar-running-title").textContent = `${t("sidebar_running")} (${runningItems.length})`;
 
     $("nav-all").classList.toggle("active", !state.runningOnly && !state.filterGroup);
@@ -480,6 +542,7 @@
       tile.addEventListener("click", (e) => {
         if (e.target.closest("button")) return;
         state.selectedId = p.profile_id;
+        state.inspectorOpen = true;
         renderAll();
       });
       tile.querySelector("button").addEventListener("click", (e) => {
@@ -504,12 +567,47 @@
     $("btn-stop-all").disabled = running === 0;
   }
 
+  function renderBatchBar() {
+    const filtered = getFilteredItems();
+    const validIds = new Set(state.profiles.map((x) => x.profile.profile_id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!validIds.has(id)) state.selectedIds.delete(id);
+    }
+
+    const totalSel = state.selectedIds.size;
+    const allFilteredChecked =
+      filtered.length > 0 && filtered.every((x) => state.selectedIds.has(x.profile.profile_id));
+    const someFilteredChecked =
+      filtered.some((x) => state.selectedIds.has(x.profile.profile_id));
+
+    const chkAll = $("chk-select-all");
+    if (chkAll) {
+      chkAll.checked = allFilteredChecked;
+      chkAll.indeterminate = someFilteredChecked && !allFilteredChecked;
+      chkAll.disabled = filtered.length === 0;
+    }
+
+    const bar = $("batch-bar");
+    if (bar) bar.classList.toggle("has-selection", totalSel > 0);
+    const summary = $("txt-select-summary");
+    if (summary) {
+      summary.textContent =
+        totalSel > 0 ? `${totalSel} ${t("batch_selected")}` : t("batch_select_all");
+    }
+    const btnClear = $("btn-clear-select");
+    if (btnClear) btnClear.classList.toggle("hidden", totalSel === 0);
+    const actions = $("batch-actions");
+    if (actions) actions.classList.toggle("hidden", totalSel === 0);
+  }
+
   function renderProfileList() {
     const listEl = $("profile-list");
     const items = getFilteredItems();
+    renderBatchBar();
 
-    if (items.length > 0 && (!state.selectedId || !state.profiles.some((x) => x.profile.profile_id === state.selectedId))) {
-      state.selectedId = items[0].profile.profile_id;
+    if (state.selectedId && !state.profiles.some((x) => x.profile.profile_id === state.selectedId)) {
+      state.selectedId = null;
+      state.inspectorOpen = false;
     }
 
     if (items.length === 0) {
@@ -519,7 +617,8 @@
 
     listEl.innerHTML = "";
     items.forEach(({ profile: p, status: st }) => {
-      const selected = p.profile_id === state.selectedId;
+      const selected = state.inspectorOpen && p.profile_id === state.selectedId;
+      const checked = state.selectedIds.has(p.profile_id);
       const os = p.os_and_ua || {};
       const px = p.network_and_proxy?.proxy || {};
       const pf = p.network_and_proxy?.ip_preflight || {};
@@ -542,6 +641,7 @@
       card.innerHTML = `
         <div class="profile-card-header">
           <div class="profile-card-title-group">
+            <input type="checkbox" class="card-checkbox" data-action="check-card" ${checked ? "checked" : ""} aria-label="Select ${esc(p.name)}" />
             <h3 class="profile-card-name">${esc(p.name)}</h3>
             <span class="pill pill-sm pill-secondary">${esc(p.group || "default")}</span>
             ${
@@ -579,9 +679,20 @@
         </div>
       `;
 
+      card.querySelector("[data-action='check-card']").addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (e.target.checked) {
+          state.selectedIds.add(p.profile_id);
+        } else {
+          state.selectedIds.delete(p.profile_id);
+        }
+        renderBatchBar();
+      });
+
       card.addEventListener("click", (e) => {
-        if (e.target.closest("[data-action='toggle-run']")) return;
+        if (e.target.closest("[data-action='toggle-run']") || e.target.closest("[data-action='check-card']")) return;
         state.selectedId = p.profile_id;
+        state.inspectorOpen = true;
         renderProfileList();
         renderInspector();
       });
@@ -602,6 +713,10 @@
   function renderInspector() {
     const item = getSelectedItem();
     const has = !!item;
+    const show = has && state.inspectorOpen;
+    const grid = $("workspace-grid");
+    if (grid) grid.classList.toggle("inspector-open", show);
+
     $("insp-empty").classList.toggle("hidden", has);
     $("btn-insp-edit").disabled = !has;
     $("btn-foot-audit").disabled = !has;
@@ -661,7 +776,7 @@
 
     $("insp-proxy").textContent =
       px.enabled && px.protocol !== "direct"
-        ? `${(px.protocol || "").toUpperCase()} ${px.host}:${px.port} (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"}, RemoteDNS:${px.remote_dns ? "ON" : "OFF"})`
+        ? `${(px.protocol || "").toUpperCase()} ${px.username ? px.username + "@" : ""}${px.host}:${px.port} (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"}, RemoteDNS:${px.remote_dns ? "ON" : "OFF"})`
         : t("direct");
     const exitCc = pf.last_country_code || pf.last_country || "";
     $("insp-exit").textContent = pf.last_exit_ip
@@ -775,8 +890,11 @@
     try {
       const res = await api("/api/v1/dialog/import-zip", { method: "POST" });
       if (res.cancelled) return;
-      if (res.profile) state.selectedId = res.profile.profile_id;
-      toast(`Imported: ${res.profile?.name || "profile"}`, false);
+      const cnt = res.count || (res.profiles ? res.profiles.length : 1);
+      if (res.profile) {
+        state.selectedId = res.profile.profile_id;
+      }
+      toast(cnt > 1 ? `Imported ${cnt} profiles` : `Imported: ${res.profile?.name || "profile"}`, false);
       await refreshData(true);
     } catch (e) {
       if (e.status === 501) {
@@ -785,6 +903,161 @@
         toast(e.message, true);
       }
     }
+  }
+
+  async function exportBatchZip() {
+    const ids = Array.from(state.selectedIds);
+    if (ids.length === 0) return;
+    try {
+      const res = await api("/api/v1/dialog/export-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_ids: ids }),
+      });
+      if (res.cancelled) return;
+      toast(`Exported ${res.count || ids.length} profile(s) to ${res.path}`, false);
+    } catch (e) {
+      if (e.status === 501) {
+        try {
+          const resp = await fetch("/api/v1/profiles/export-batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ profile_ids: ids }),
+          });
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson.error || "Batch export failed");
+          }
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = ids.length === 1 ? `${ids[0]}-backup.zip` : `kuromask-bundle-${ids.length}-profiles.zip`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          toast(`Exported ${ids.length} profile(s)`, false);
+        } catch (err2) {
+          toast(err2.message, true);
+        }
+      } else {
+        toast(e.message, true);
+      }
+    }
+  }
+
+  function openBatchProxyModal() {
+    const ids = Array.from(state.selectedIds);
+    if (ids.length === 0) return;
+    const body = `
+      <div class="info-box">
+        <div class="info-box-line">Applying proxy configuration to <strong>${ids.length}</strong> selected profile(s).</div>
+        <div class="info-box-line">${esc(t("ssh_key_hint"))}</div>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-label">Proxy Protocol</label>
+          <select class="form-select" id="bp-proto">
+            <option value="socks5">socks5</option>
+            <option value="http">http</option>
+            <option value="https">https</option>
+            <option value="ssh">ssh (SSH Tunnel)</option>
+            <option value="direct">direct (No Proxy)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Host &amp; Port</label>
+          <div class="form-row-inline">
+            <input class="form-input" id="bp-host" placeholder="proxy.example.com" />
+            <input class="form-input" id="bp-port" placeholder="10808" style="width:92px;" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Username</label>
+          <input class="form-input" id="bp-user" placeholder="root / user" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">Password / Key Passphrase</label>
+          <input type="password" class="form-input" id="bp-pass" />
+        </div>
+        <div class="form-field full hidden" id="bp-ssh-key-wrap">
+          <label class="form-label">${esc(t("ssh_key_label"))}</label>
+          <div class="form-row-inline">
+            <input class="form-input" id="bp-ssh-key" placeholder="~/.ssh/id_ed25519" />
+            <button type="button" class="btn btn-secondary" id="bp-pick-key">${esc(t("btn_browse"))}</button>
+          </div>
+        </div>
+      </div>
+      <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;">
+        <label class="check-row"><input type="checkbox" id="bp-rdns" checked /> Remote DNS over Proxy</label>
+        <label class="check-row"><input type="checkbox" id="bp-bridge" checked /> Zero-MITM Local Auth Bridge</label>
+      </div>
+    `;
+    const footer = `
+      <div></div>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_cancel"))}</button>
+        <button type="button" class="btn btn-primary" id="bp-submit">${esc(t("btn_apply_batch"))}</button>
+      </div>
+    `;
+    openModal(`${t("modal_batch_proxy_title")} (${ids.length})`, "modal-md", body, footer);
+
+    const syncSshVis = () => {
+      const isSsh = $("bp-proto").value === "ssh";
+      $("bp-ssh-key-wrap").classList.toggle("hidden", !isSsh);
+      if (isSsh && !$("bp-port").value.trim()) {
+        $("bp-port").value = "22";
+      }
+      if (isSsh) {
+        $("bp-port").placeholder = "22";
+        $("bp-bridge").checked = true;
+        $("bp-rdns").checked = true;
+      } else {
+        $("bp-port").placeholder = "10808";
+      }
+    };
+    $("bp-proto").addEventListener("change", syncSshVis);
+    syncSshVis();
+
+    $("bp-pick-key").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/v1/dialog/pick-ssh-key", { method: "POST" });
+        if (!r.cancelled && r.path) $("bp-ssh-key").value = r.path;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+    $("bp-submit").addEventListener("click", async () => {
+      const proto = $("bp-proto").value;
+      const portNum = Math.max(0, Math.round(Number($("bp-port").value || (proto === "ssh" ? 22 : 0)) || 0));
+      const proxy = {
+        enabled: proto !== "direct",
+        protocol: proto,
+        host: $("bp-host").value.trim(),
+        port: portNum,
+        username: $("bp-user").value.trim(),
+        password: $("bp-pass").value,
+        ssh_private_key_path: proto === "ssh" ? $("bp-ssh-key").value.trim() : "",
+        remote_dns: $("bp-rdns").checked,
+        local_bridge_enabled: proto === "ssh" ? true : $("bp-bridge").checked,
+        tls_mitm_forbidden: true,
+      };
+      try {
+        const res = await api("/api/v1/profiles/batch-proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile_ids: ids, proxy }),
+        });
+        toast(`Updated proxy on ${res.updated} profile(s)`, false);
+        closeModal();
+        await refreshData(true);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
   }
 
   async function exportZip(item) {
@@ -894,12 +1167,26 @@
         <div class="info-box-line"><strong>Host OS:</strong> ${esc(cfg.os)} / ${esc(cfg.arch)}</div>
       </div>
 
+      ${
+        cfg.chromium_is_branded_chrome
+          ? `<div class="issue-card" style="border-color:var(--warning);background:var(--warning-container);">
+               <div class="issue-head text-warning">⚠ Branded Google Chrome Detected</div>
+               <div style="font-size:12px;color:var(--on-warning-container);line-height:1.5;">${esc(t("branded_chrome_warn"))}</div>
+             </div>`
+          : ""
+      }
+
       <div class="form-field">
-        <label class="form-label">Chromium / Chrome Executable Path</label>
+        <label class="form-label">Chromium / Chrome for Testing Executable Path</label>
         <div class="form-row-inline">
           <input type="text" class="form-input" id="set-chromium" value="${esc(cfg.chromium_path || "")}" placeholder="${esc(cfg.detected_chromium || "/Applications/Chromium.app/Contents/MacOS/Chromium")}" />
           <button type="button" class="btn btn-secondary" id="set-browse">${esc(t("btn_browse"))}</button>
           <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
+        </div>
+        <div class="form-row-inline" style="margin-top:6px;">
+          <button type="button" class="btn btn-primary" id="set-install-cft" style="width:100%;">
+            <span id="txt-install-cft">${esc(t("btn_install_chromium"))}</span>
+          </button>
         </div>
       </div>
 
@@ -948,7 +1235,27 @@
           toast(`Detected: ${r.path}`, false);
         }
       } catch (e) {
-        toast("No Chromium binary auto-detected; please install or browse.", true);
+        toast("No Chromium binary auto-detected; click One-Click Install or browse.", true);
+      }
+    });
+
+    $("set-install-cft").addEventListener("click", async () => {
+      const btn = $("set-install-cft");
+      const lbl = $("txt-install-cft");
+      btn.disabled = true;
+      lbl.textContent = "Downloading & extracting Chrome for Testing (~150MB)...";
+      try {
+        const r = await api("/api/v1/chromium/install", { method: "POST" });
+        if (r.path) {
+          $("set-chromium").value = r.path;
+          toast(`Chromium ${r.version} installed: ${r.path}`, false);
+          await refreshData(true);
+        }
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+        lbl.textContent = t("btn_install_chromium");
       }
     });
 
@@ -1191,11 +1498,12 @@
       px.protocol = val("ed-px-proto") ?? px.protocol;
       px.enabled = px.protocol !== "direct";
       px.host = val("ed-px-host") ?? px.host;
-      px.port = Math.max(0, Math.round(num("ed-px-port", px.port || 0)));
+      px.port = Math.max(0, Math.round(num("ed-px-port", px.port || (px.protocol === "ssh" ? 22 : 0))));
       px.username = val("ed-px-user") ?? px.username;
       px.password = val("ed-px-pass") ?? px.password;
+      px.ssh_private_key_path = val("ed-px-ssh-key") ?? (px.ssh_private_key_path || "");
       px.remote_dns = chk("ed-px-rdns") ?? px.remote_dns;
-      px.local_bridge_enabled = chk("ed-px-bridge") ?? px.local_bridge_enabled;
+      px.local_bridge_enabled = px.protocol === "ssh" ? true : (chk("ed-px-bridge") ?? px.local_bridge_enabled);
       p.extension_preset.builtin_translate.enabled = chk("ed-translate") ?? p.extension_preset.builtin_translate.enabled;
       p.automation.enabled = chk("ed-auto-en") ?? p.automation.enabled;
       p.automation.engine = val("ed-auto-eng") ?? p.automation.engine;
@@ -1357,17 +1665,26 @@
               <option value="socks5" ${px.protocol === "socks5" ? "selected" : ""}>socks5</option>
               <option value="http" ${px.protocol === "http" ? "selected" : ""}>http</option>
               <option value="https" ${px.protocol === "https" ? "selected" : ""}>https</option>
+              <option value="ssh" ${px.protocol === "ssh" ? "selected" : ""}>ssh (SSH Tunnel)</option>
             </select>
           </div>
           <div class="form-field">
-            <label class="form-label">Proxy Host &amp; Port</label>
+            <label class="form-label">Proxy / SSH Host &amp; Port</label>
             <div class="form-row-inline">
               <input class="form-input" id="ed-px-host" value="${esc(px.host || "")}" placeholder="127.0.0.1" />
-              <input class="form-input" id="ed-px-port" value="${esc(px.port || "")}" placeholder="10808" style="width:92px;" />
+              <input class="form-input" id="ed-px-port" value="${esc(px.port || "")}" placeholder="${px.protocol === "ssh" ? "22" : "10808"}" style="width:92px;" />
             </div>
           </div>
-          <div class="form-field"><label class="form-label">Proxy Username</label><input class="form-input" id="ed-px-user" value="${esc(px.username || "")}" /></div>
-          <div class="form-field"><label class="form-label">Proxy Password</label><input type="password" class="form-input" id="ed-px-pass" value="${esc(px.password || "")}" /></div>
+          <div class="form-field"><label class="form-label">Username</label><input class="form-input" id="ed-px-user" value="${esc(px.username || "")}" /></div>
+          <div class="form-field"><label class="form-label">Password / Key Passphrase</label><input type="password" class="form-input" id="ed-px-pass" value="${esc(px.password || "")}" /></div>
+          <div class="form-field full ${px.protocol === "ssh" ? "" : "hidden"}" id="ed-ssh-key-wrap">
+            <label class="form-label">${esc(t("ssh_key_label"))}</label>
+            <div class="form-row-inline">
+              <input class="form-input" id="ed-px-ssh-key" value="${esc(px.ssh_private_key_path || "")}" placeholder="~/.ssh/id_ed25519" />
+              <button type="button" class="btn btn-secondary" id="ed-btn-pick-ssh">${esc(t("btn_browse"))}</button>
+            </div>
+            <div class="info-box-line" style="margin-top:2px;">${esc(t("ssh_key_hint"))}</div>
+          </div>
         </div>
         <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;padding-top:4px;">
           <label class="check-row"><input type="checkbox" id="ed-px-rdns" ${px.remote_dns ? "checked" : ""} /> Remote DNS over Proxy</label>
@@ -1557,6 +1874,38 @@
       });
     }
 
+    const pxProto = $("ed-px-proto");
+    if (pxProto) {
+      pxProto.addEventListener("change", () => {
+        const isSsh = pxProto.value === "ssh";
+        const wrap = $("ed-ssh-key-wrap");
+        if (wrap) wrap.classList.toggle("hidden", !isSsh);
+        const portEl = $("ed-px-port");
+        if (isSsh && portEl && !portEl.value.trim()) {
+          portEl.value = "22";
+        }
+        if (portEl) portEl.placeholder = isSsh ? "22" : "10808";
+        if (isSsh) {
+          const br = $("ed-px-bridge");
+          const rd = $("ed-px-rdns");
+          if (br) br.checked = true;
+          if (rd) rd.checked = true;
+        }
+      });
+    }
+
+    const pickSsh = $("ed-btn-pick-ssh");
+    if (pickSsh) {
+      pickSsh.addEventListener("click", async () => {
+        try {
+          const r = await api("/api/v1/dialog/pick-ssh-key", { method: "POST" });
+          if (!r.cancelled && r.path) $("ed-px-ssh-key").value = r.path;
+        } catch (e) {
+          toast(e.message, true);
+        }
+      });
+    }
+
     $("ed-provider").addEventListener("change", (e) => {
       syncCurrentEditorTabToProfile();
       ed.provider = e.target.value;
@@ -1694,6 +2043,15 @@
     $("btn-import-zip").addEventListener("click", importZip);
     $("btn-new-profile").addEventListener("click", openCreateProfileModal);
 
+    $("btn-toggle-sidebar").addEventListener("click", () => {
+      state.sidebarOpen = !state.sidebarOpen;
+      renderSidebar();
+    });
+    $("nav-expand-groups").addEventListener("click", () => {
+      state.sidebarOpen = true;
+      renderSidebar();
+    });
+
     $("nav-all").addEventListener("click", () => {
       state.runningOnly = false;
       state.filterGroup = null;
@@ -1721,6 +2079,27 @@
       const it = getSelectedItem();
       if (it) openProfileEditorModal(it.profile, false);
     });
+    $("btn-insp-close").addEventListener("click", () => {
+      state.inspectorOpen = false;
+      renderProfileList();
+      renderInspector();
+    });
+
+    $("chk-select-all").addEventListener("change", (e) => {
+      const filtered = getFilteredItems();
+      if (e.target.checked) {
+        filtered.forEach((x) => state.selectedIds.add(x.profile.profile_id));
+      } else {
+        filtered.forEach((x) => state.selectedIds.delete(x.profile.profile_id));
+      }
+      renderProfileList();
+    });
+    $("btn-clear-select").addEventListener("click", () => {
+      state.selectedIds.clear();
+      renderProfileList();
+    });
+    $("btn-batch-export").addEventListener("click", exportBatchZip);
+    $("btn-batch-proxy").addEventListener("click", openBatchProxyModal);
     $("btn-net-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
     $("btn-tool-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
     $("btn-foot-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
@@ -1752,8 +2131,9 @@
           headers: { "Content-Type": "application/zip" },
           body: buf,
         });
+        const cnt = res.count || (res.profiles ? res.profiles.length : 1);
         if (res.profile) state.selectedId = res.profile.profile_id;
-        toast(`Imported: ${res.profile?.name || file.name}`, false);
+        toast(cnt > 1 ? `Imported ${cnt} profiles` : `Imported: ${res.profile?.name || file.name}`, false);
         await refreshData(true);
       } catch (err) {
         toast(err.message, true);
@@ -1775,9 +2155,6 @@
       state.locale = h.locale || "en-US";
       state.presets = presetsRes.presets || [];
       state.profiles = listRes.items || [];
-      if (state.profiles.length > 0) {
-        state.selectedId = state.profiles[0].profile.profile_id;
-      }
       renderAll();
     } catch (e) {
       toast("Failed to connect to KuroMask local API: " + e.message, true);

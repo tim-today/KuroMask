@@ -370,6 +370,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
         port: http_up_addr.port(),
         username: "u1".into(),
         password: "p1".into(),
+        ssh_private_key_path: String::new(),
         local_bridge_enabled: true,
         tls_mitm_forbidden: true,
         remote_dns: true,
@@ -386,6 +387,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
             port: bridge.port(),
             username: String::new(),
             password: String::new(),
+            ssh_private_key_path: String::new(),
             local_bridge_enabled: true,
             tls_mitm_forbidden: true,
             remote_dns: true,
@@ -426,6 +428,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
             port: 0,
             username: String::new(),
             password: String::new(),
+            ssh_private_key_path: String::new(),
             local_bridge_enabled: true,
             tls_mitm_forbidden: true,
             remote_dns: true,
@@ -568,4 +571,168 @@ async fn test_l1_rest_api_flow() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
+
+    // 6. Batch proxy update with SSH protocol + validation
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/profiles/batch-proxy")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"profile_ids":["{}"],"proxy":{{"enabled":true,"protocol":"ssh","host":"198.51.100.10","port":0,"username":"ubuntu","password":"","ssh_private_key_path":"~/.ssh/id_ed25519","local_bridge_enabled":false,"tls_mitm_forbidden":true,"remote_dns":false}}}}"#,
+                    created.profile_id
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/profiles/{}", created.profile_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(v["profile"]["network_and_proxy"]["proxy"]["protocol"], "ssh");
+    assert_eq!(v["profile"]["network_and_proxy"]["proxy"]["port"], 22);
+    assert_eq!(v["profile"]["network_and_proxy"]["proxy"]["local_bridge_enabled"], true);
+    assert_eq!(v["profile"]["network_and_proxy"]["proxy"]["remote_dns"], true);
+    assert_eq!(v["validation"]["blocked"], false);
+}
+
+#[tokio::test]
+async fn test_session_restore_prefs_and_bundle_migration() {
+    let src_dir = tempdir().unwrap();
+    let dst_dir = tempdir().unwrap();
+    let src_store = Store::new(src_dir.path().to_path_buf()).unwrap();
+    let dst_store = Store::new(dst_dir.path().to_path_buf()).unwrap();
+    let reg = Registry::new(None, None).unwrap();
+
+    let mut p1 = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "Migrate-A".into(),
+                preset_id: "macos14_m2_chrome131_1440x900".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: vec!["PingFang SC".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    p1.network_and_proxy.locale_and_timezone.intl_locale = "ja-JP".into();
+    p1.network_and_proxy.locale_and_timezone.languages = vec!["ja-JP".into(), "ja".into()];
+    let p1 = src_store.create(&p1).unwrap();
+
+    let p2 = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "Migrate-B".into(),
+                preset_id: "win11_rtx3060_chrome131_1920x1080".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: vec!["PingFang SC".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let p2 = src_store.create(&p2).unwrap();
+
+    // Verify Chromium Preferences writes session.restore_on_startup=1 and locale
+    let ud1 = src_store.resolve_user_data_dir(&p1).unwrap();
+    kuromask::runtime::launcher::sync_chromium_preferences_locale(&ud1, &p1).unwrap();
+    let prefs_raw = std::fs::read_to_string(ud1.join("Default").join("Preferences")).unwrap();
+    let prefs_val: serde_json::Value = serde_json::from_str(&prefs_raw).unwrap();
+    assert_eq!(prefs_val["session"]["restore_on_startup"], 1);
+    assert_eq!(prefs_val["profile"]["exit_type"], "Normal");
+    assert_eq!(prefs_val["profile"]["exited_cleanly"], true);
+    assert_eq!(prefs_val["intl"]["accept_languages"], "ja-JP,ja");
+
+    // Simulate saved open tabs in Default/Sessions
+    std::fs::create_dir_all(ud1.join("Default").join("Sessions")).unwrap();
+    std::fs::write(
+        ud1.join("Default").join("Sessions").join("Session_1337"),
+        b"saved-tab-state",
+    )
+    .unwrap();
+
+    // Export multi-profile bundle ZIP and import into brand new machine store
+    let bundle_bytes = src_store
+        .export_bundle_zip_bytes(&[p1.profile_id.clone(), p2.profile_id.clone()])
+        .unwrap();
+    let imported = dst_store.import_zip_all_bytes(&bundle_bytes, false).unwrap();
+    assert_eq!(imported.len(), 2);
+    assert_eq!(imported[0].name, "Migrate-A");
+    assert_eq!(imported[0].fingerprint_seed, p1.fingerprint_seed);
+    assert_eq!(imported[1].name, "Migrate-B");
+    let dst_ud1 = dst_store.resolve_user_data_dir(&imported[0]).unwrap();
+    let restored_tab = std::fs::read(dst_ud1.join("Default").join("Sessions").join("Session_1337")).unwrap();
+    assert_eq!(restored_tab, b"saved-tab-state");
+}
+
+#[tokio::test]
+async fn test_fp_guard_extension_and_branded_chrome_detection() {
+    let tmp = tempdir().unwrap();
+    let ext_mgr = ExtensionManager::new(tmp.path().to_path_buf()).unwrap();
+    let reg = Registry::new(None, None).unwrap();
+
+    let cfg = reg
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "Win11-RTX-Test".into(),
+                preset_id: "win11_rtx3060_chrome131_1920x1080".into(),
+                host_os: "macos".into(),
+                host_cjk_fonts: vec!["PingFang SC".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let dirs = ext_mgr.prepare_profile_extensions(&cfg).unwrap();
+    assert!(!dirs.is_empty());
+    let fp_dir = &dirs[0];
+    assert!(fp_dir.join("manifest.json").is_file());
+    assert!(fp_dir.join("header_rules.json").is_file());
+    assert!(fp_dir.join("fp_config.js").is_file());
+    assert!(fp_dir.join("fp_inject.js").is_file());
+
+    let rules_raw = std::fs::read_to_string(fp_dir.join("header_rules.json")).unwrap();
+    let rules: serde_json::Value = serde_json::from_str(&rules_raw).unwrap();
+    let hdrs = rules[0]["action"]["requestHeaders"].as_array().unwrap();
+    assert!(hdrs.iter().any(|h| h["header"] == "Sec-CH-UA-Platform" && h["value"] == "\"Windows\""));
+    assert!(hdrs.iter().any(|h| h["header"] == "Sec-CH-UA-Arch" && h["value"] == "\"x86\""));
+
+    let plan = build_launch_plan(
+        &cfg,
+        &tmp.path().join("ud"),
+        &tmp.path().join("fp.json"),
+        None,
+        &dirs,
+    )
+    .unwrap();
+    assert!(plan.args.iter().any(|a| a.starts_with("--user-agent=")));
+    assert!(plan.args.iter().any(|a| a.starts_with("--force-device-scale-factor=")));
+
+    assert!(kuromask::runtime::chromium_dl::is_branded_google_chrome(
+        Path::new("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    ));
+    assert!(!kuromask::runtime::chromium_dl::is_branded_google_chrome(
+        Path::new("/Users/tim/Library/Application Support/KuroMask/chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")
+    ));
+    assert!(!kuromask::runtime::chromium_dl::is_branded_google_chrome(
+        Path::new("/Applications/Chromium.app/Contents/MacOS/Chromium")
+    ));
 }

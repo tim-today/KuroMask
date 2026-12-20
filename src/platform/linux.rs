@@ -45,9 +45,13 @@ impl PlatformAdapter for LinuxAdapter {
                 return Ok(p);
             }
         }
-        let bundled = data_dir.join("chromium/chrome");
-        if is_executable(&bundled) {
-            return Ok(bundled);
+        for bundled in [
+            data_dir.join("chromium/chrome-linux64/chrome"),
+            data_dir.join("chromium/chrome"),
+        ] {
+            if is_executable(&bundled) {
+                return Ok(bundled);
+            }
         }
         for bin in [
             "/usr/bin/chromium",
@@ -113,15 +117,19 @@ impl ProcessHandle for LinuxHandle {
     }
 
     fn terminate(&self, graceful_timeout: Duration) -> Result<()> {
-        let pgid = -(self.pid as libc::pid_t);
+        let main_pid = self.pid as libc::pid_t;
+        let pgid = -main_pid;
         unsafe {
-            libc::kill(pgid, libc::SIGTERM);
+            libc::kill(main_pid, libc::SIGTERM);
         }
         let deadline = Instant::now() + graceful_timeout;
         while Instant::now() < deadline {
-            let alive = unsafe { libc::kill(pgid, 0) == 0 };
-            if !alive {
-                return Ok(());
+            let main_alive = unsafe { libc::kill(main_pid, 0) == 0 };
+            if !main_alive {
+                let group_alive = unsafe { libc::kill(pgid, 0) == 0 };
+                if !group_alive {
+                    return Ok(());
+                }
             }
             thread::sleep(Duration::from_millis(80));
         }

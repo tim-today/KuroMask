@@ -383,6 +383,14 @@ pub fn validate(cfg: &ProfileConfig, vctx: &ValidationContext<'_>) -> Validation
         if (!px.username.is_empty() || !px.password.is_empty()) && !px.local_bridge_enabled {
             add("R10", Severity::Block, "network_and_proxy.proxy.local_bridge_enabled", "Authenticated proxy requires local_bridge_enabled=true".to_string(), "Enable local bridge");
         }
+        if px.protocol.eq_ignore_ascii_case("ssh") {
+            if !px.local_bridge_enabled {
+                add("R10", Severity::Block, "network_and_proxy.proxy.local_bridge_enabled", "SSH proxy tunnel requires local_bridge_enabled=true".to_string(), "Enable local bridge");
+            }
+            if px.username.trim().is_empty() {
+                add("R10", Severity::Block, "network_and_proxy.proxy.username", "SSH proxy requires a valid SSH username".to_string(), "Provide SSH username");
+            }
+        }
     }
 
     // R11: 出口 IP 与时区对齐

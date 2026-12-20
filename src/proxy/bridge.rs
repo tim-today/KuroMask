@@ -1,4 +1,5 @@
 use crate::config::ProxyConfig;
+use crate::proxy::ssh_tunnel::SshTunnelPool;
 use anyhow::{anyhow, Context, Result};
 use base64::Engine;
 use rustls::pki_types::ServerName;
@@ -16,16 +17,28 @@ pub struct ProxyBridge {
     addr: SocketAddr,
     shutdown_tx: Option<oneshot::Sender<()>>,
     task: Option<JoinHandle<()>>,
+    ssh_pool: Option<Arc<SshTunnelPool>>,
 }
 
 impl ProxyBridge {
-    pub async fn start(upstream: ProxyConfig) -> Result<Self> {
+    pub async fn start(mut upstream: ProxyConfig) -> Result<Self> {
         if !upstream.tls_mitm_forbidden {
             return Err(anyhow!("refusing to start bridge without tls_mitm_forbidden=true"));
+        }
+        if upstream.enabled && upstream.protocol.eq_ignore_ascii_case("ssh") && upstream.port == 0 {
+            upstream.port = 22;
         }
         if upstream.enabled && (upstream.host.trim().is_empty() || upstream.port == 0) {
             return Err(anyhow!("upstream proxy host and port are required"));
         }
+
+        let ssh_pool = if upstream.enabled && upstream.protocol.eq_ignore_ascii_case("ssh") {
+            let pool = Arc::new(SshTunnelPool::new(upstream.clone()));
+            pool.connect_check().await?;
+            Some(pool)
+        } else {
+            None
+        };
 
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -33,6 +46,7 @@ impl ProxyBridge {
         let addr = listener.local_addr()?;
         let (tx, mut rx) = oneshot::channel::<()>();
         let upstream = Arc::new(upstream);
+        let ssh_for_loop = ssh_pool.clone();
 
         let task = tokio::spawn(async move {
             loop {
@@ -42,8 +56,9 @@ impl ProxyBridge {
                         match res {
                             Ok((stream, _)) => {
                                 let up = Arc::clone(&upstream);
+                                let sp = ssh_for_loop.clone();
                                 tokio::spawn(async move {
-                                    let _ = handle_client(stream, up).await;
+                                    let _ = handle_client(stream, up, sp).await;
                                 });
                             }
                             Err(_) => break,
@@ -57,6 +72,7 @@ impl ProxyBridge {
             addr,
             shutdown_tx: Some(tx),
             task: Some(task),
+            ssh_pool,
         })
     }
 
@@ -75,6 +91,13 @@ impl ProxyBridge {
         if let Some(handle) = self.task.take() {
             handle.abort();
         }
+        if let Some(pool) = self.ssh_pool.take() {
+            if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                rt.spawn(async move {
+                    pool.close().await;
+                });
+            }
+        }
     }
 }
 
@@ -84,19 +107,27 @@ impl Drop for ProxyBridge {
     }
 }
 
-async fn handle_client(stream: TcpStream, upstream: Arc<ProxyConfig>) -> Result<()> {
+async fn handle_client(
+    stream: TcpStream,
+    upstream: Arc<ProxyConfig>,
+    ssh_pool: Option<Arc<SshTunnelPool>>,
+) -> Result<()> {
     let mut peek = [0u8; 1];
     if stream.peek(&mut peek).await? == 0 {
         return Ok(());
     }
     if peek[0] == 0x05 {
-        handle_local_socks5(stream, &upstream).await
+        handle_local_socks5(stream, &upstream, ssh_pool.as_deref()).await
     } else {
-        handle_local_http(stream, &upstream).await
+        handle_local_http(stream, &upstream, ssh_pool.as_deref()).await
     }
 }
 
-async fn handle_local_socks5(mut client: TcpStream, upstream: &ProxyConfig) -> Result<()> {
+async fn handle_local_socks5(
+    mut client: TcpStream,
+    upstream: &ProxyConfig,
+    ssh_pool: Option<&SshTunnelPool>,
+) -> Result<()> {
     let mut hdr = [0u8; 2];
     client.read_exact(&mut hdr).await?;
     if hdr[0] != 0x05 {
@@ -142,7 +173,7 @@ async fn handle_local_socks5(mut client: TcpStream, upstream: &ProxyConfig) -> R
     };
     let target_port = client.read_u16().await?;
 
-    let mut up_stream = match dial_upstream(upstream, &target_host, target_port).await {
+    let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &target_host, target_port).await {
         Ok(s) => s,
         Err(_) => {
             let _ = client
@@ -159,7 +190,11 @@ async fn handle_local_socks5(mut client: TcpStream, upstream: &ProxyConfig) -> R
     Ok(())
 }
 
-async fn handle_local_http(client: TcpStream, upstream: &ProxyConfig) -> Result<()> {
+async fn handle_local_http(
+    client: TcpStream,
+    upstream: &ProxyConfig,
+    ssh_pool: Option<&SshTunnelPool>,
+) -> Result<()> {
     let mut reader = BufReader::new(client);
     let mut req_line = String::new();
     if reader.read_line(&mut req_line).await? == 0 {
@@ -184,7 +219,7 @@ async fn handle_local_http(client: TcpStream, upstream: &ProxyConfig) -> Result<
 
     if method.eq_ignore_ascii_case("CONNECT") {
         let (host, port) = split_host_port(target, 443)?;
-        let mut up_stream = match dial_upstream(upstream, &host, port).await {
+        let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &host, port).await {
             Ok(s) => s,
             Err(_) => {
                 let mut c = reader.into_inner();
@@ -206,7 +241,7 @@ async fn handle_local_http(client: TcpStream, upstream: &ProxyConfig) -> Result<
         .ok_or_else(|| anyhow!("missing host"))?
         .to_string();
     let port = parsed_url.port_or_known_default().unwrap_or(80);
-    let mut up_stream = dial_upstream(upstream, &host, port).await?;
+    let mut up_stream = dial_upstream_with_ssh(upstream, ssh_pool, &host, port).await?;
 
     let path_q = match parsed_url.query() {
         Some(q) => format!("{}?{}", parsed_url.path(), q),
@@ -236,12 +271,29 @@ pub async fn dial_upstream(
     target_host: &str,
     target_port: u16,
 ) -> Result<Box<dyn AsyncStream>> {
+    dial_upstream_with_ssh(px, None, target_host, target_port).await
+}
+
+async fn dial_upstream_with_ssh(
+    px: &ProxyConfig,
+    ssh_pool: Option<&SshTunnelPool>,
+    target_host: &str,
+    target_port: u16,
+) -> Result<Box<dyn AsyncStream>> {
     if !px.enabled || px.protocol.is_empty() || px.protocol.eq_ignore_ascii_case("direct") {
         let s = TcpStream::connect((target_host, target_port)).await?;
         return Ok(Box::new(s));
     }
 
     match px.protocol.to_ascii_lowercase().as_str() {
+        "ssh" => {
+            if let Some(pool) = ssh_pool {
+                pool.open_direct_tcpip(target_host, target_port).await
+            } else {
+                let pool = SshTunnelPool::new(px.clone());
+                pool.open_direct_tcpip(target_host, target_port).await
+            }
+        }
         "socks5" => {
             let s = dial_upstream_socks5(
                 &px.host,

@@ -465,12 +465,13 @@
             "enabled": { "type": "boolean" },
             "protocol": {
               "type": "string",
-              "enum": ["http", "https", "socks5", "direct"]
+              "enum": ["http", "https", "socks5", "ssh", "direct"]
             },
             "host": { "type": "string" },
             "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
             "username": { "type": "string", "default": "" },
             "password": { "type": "string", "default": "" },
+            "ssh_private_key_path": { "type": "string", "default": "" },
             "local_bridge_enabled": {
               "type": "boolean",
               "description": "启用 Rust 本地透明转发桥 (127.0.0.1:<port>) 解决 SOCKS5/HTTP 账密认证"

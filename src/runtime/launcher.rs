@@ -31,6 +31,17 @@ pub fn build_launch_plan(
         format!("--fingerprint-config={}", runtime_fp_path.display()),
     ];
 
+    let ua = cfg.os_and_ua.user_agent.trim();
+    if !ua.is_empty() {
+        args.push(format!("--user-agent={}", ua));
+    }
+    if cfg.screen.device_scale_factor > 0.0 {
+        args.push(format!(
+            "--force-device-scale-factor={}",
+            cfg.screen.device_scale_factor
+        ));
+    }
+
     let tz = cfg.network_and_proxy.locale_and_timezone.timezone.trim();
     if !tz.is_empty() {
         args.push(format!("--timezone={}", tz));
@@ -111,8 +122,8 @@ fn allocate_loopback_port() -> Result<u16> {
     Ok(ln.local_addr()?.port())
 }
 
-/// 启动前将目标语言同步写入 `<user_data_dir>/Default/Preferences`（安全增量合并，不破坏现有书签/扩展），
-/// 确保原生 Chromium 的 HTTP Accept-Language、navigator.languages 与界面首选语言与配置 100% 一致。
+/// 启动前将目标语言与标签页自动恢复策略写入 `<user_data_dir>/Default/Preferences`（安全增量合并，不破坏现有书签/扩展），
+/// 确保原生 Chromium 既对齐 HTTP Accept-Language / navigator.languages，又在下次启动时自动恢复上次关闭前的全部标签页。
 pub fn sync_chromium_preferences_locale(user_data_dir: &Path, cfg: &ProfileConfig) -> Result<()> {
     let default_dir = user_data_dir.join("Default");
     fs::create_dir_all(&default_dir)?;
@@ -128,21 +139,38 @@ pub fn sync_chromium_preferences_locale(user_data_dir: &Path, cfg: &ProfileConfi
         Map::new()
     };
 
+    // 1. 启用“继续浏览上次打开的标签页”(restore_on_startup = 1) 并标记正常退出避免崩溃气泡阻断恢复
+    let session_obj = root
+        .entry("session".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(m) = session_obj.as_object_mut() {
+        m.insert("restore_on_startup".to_string(), Value::Number(1.into()));
+    }
+    let profile_obj = root
+        .entry("profile".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(m) = profile_obj.as_object_mut() {
+        m.insert("exit_type".to_string(), Value::String("Normal".to_string()));
+        m.insert("exited_cleanly".to_string(), Value::Bool(true));
+    }
+
+    // 2. 同步浏览器默认语言与 Accept-Language
     let lt = &cfg.network_and_proxy.locale_and_timezone;
     let lang_list = if !lt.languages.is_empty() {
         lt.languages.join(",")
     } else if !lt.intl_locale.trim().is_empty() {
         lt.intl_locale.trim().to_string()
     } else {
-        return Ok(());
+        String::new()
     };
-
-    let intl_obj = root
-        .entry("intl".to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(m) = intl_obj.as_object_mut() {
-        m.insert("accept_languages".to_string(), Value::String(lang_list.clone()));
-        m.insert("selected_languages".to_string(), Value::String(lang_list));
+    if !lang_list.is_empty() {
+        let intl_obj = root
+            .entry("intl".to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(m) = intl_obj.as_object_mut() {
+            m.insert("accept_languages".to_string(), Value::String(lang_list.clone()));
+            m.insert("selected_languages".to_string(), Value::String(lang_list));
+        }
     }
 
     let tmp = prefs_path.with_extension("tmp");
