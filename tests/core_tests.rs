@@ -670,6 +670,15 @@ async fn test_l1_rest_api_flow() {
     assert!(deploy_script.contains("KM_DEPLOY_OK=1"));
     assert!(deploy_script.contains("is_port_listening"));
 
+    let deploy_script_tls = kuromask::proxy::ssh_deploy::build_remote_deploy_script(
+        "https",
+        31281,
+        "km_tlsuser",
+        "StrongPass5678",
+    );
+    assert!(deploy_script_tls.contains("PROTO=\"http+tls\""));
+    assert!(deploy_script_tls.contains("PY_PROTO=\"http\""));
+
     let inspect_script =
         kuromask::proxy::ssh_deploy::build_remote_inspect_script(&[23456, 34567]);
     assert!(inspect_script.contains("KM_INSPECT_FREE_PORTS="));

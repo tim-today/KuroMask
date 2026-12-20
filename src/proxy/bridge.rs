@@ -448,6 +448,47 @@ async fn dial_upstream_http_connect(
     Ok(conn)
 }
 
+#[derive(Debug)]
+struct ProxyTunnelTlsVerifier;
+
+impl rustls::client::danger::ServerCertVerifier for ProxyTunnelTlsVerifier {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> std::result::Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        #[allow(deprecated)]
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
 async fn dial_upstream_https_connect(
     proxy_host: &str,
     proxy_port: u16,
@@ -459,18 +500,33 @@ async fn dial_upstream_https_connect(
     let raw = TcpStream::connect((proxy_host, proxy_port))
         .await
         .with_context(|| format!("dial https proxy {}:{}", proxy_host, proxy_port))?;
+    let _ = raw.set_nodelay(true);
 
-    let mut root_store = rustls::RootCertStore::empty();
-    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
-    let tls_cfg = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-    .with_safe_default_protocol_versions()?
-    .with_root_certificates(root_store)
-    .with_no_client_auth();
+    // 若上游 HTTPS 代理使用裸 IP（如自建 GOST http+tls 自签证书），外层隧道使用 TLS 加密但跳过 CA 域名绑定；
+    // 内层目标网站 HTTPS 仍由 Chromium BoringSSL 严格端到端校验（零 MITM）。
+    let tls_cfg = if proxy_host.parse::<IpAddr>().is_ok() {
+        rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(ProxyTunnelTlsVerifier))
+            .with_no_client_auth()
+    } else {
+        let mut root_store = rustls::RootCertStore::empty();
+        root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()?
+            .with_root_certificates(root_store)
+            .with_no_client_auth()
+    };
     let connector = TlsConnector::from(Arc::new(tls_cfg));
-    let server_name = ServerName::try_from(proxy_host.to_string())
-        .map_err(|_| anyhow!("invalid https proxy server name"))?;
+    let server_name = if let Ok(ip) = proxy_host.parse::<IpAddr>() {
+        ServerName::IpAddress(ip.into())
+    } else {
+        ServerName::try_from(proxy_host.to_string())
+            .map_err(|_| anyhow!("invalid https proxy server name"))?
+    };
     let mut tls_stream = connector.connect(server_name, raw).await?;
     http_connect_handshake(&mut tls_stream, user, pass, target_host, target_port).await?;
     Ok(Box::new(tls_stream))
@@ -506,8 +562,8 @@ async fn http_connect_handshake<S: AsyncRead + AsyncWrite + Unpin>(
         }
     }
     let header_str = String::from_utf8_lossy(&buf);
-    let first_line = header_str.lines().next().unwrap_or("");
-    if !first_line.contains(" 200 ") {
+    let first_line = header_str.lines().next().unwrap_or("").trim();
+    if !(first_line.contains(" 200 ") || first_line.ends_with(" 200")) {
         return Err(anyhow!("upstream HTTP CONNECT rejected: {}", first_line));
     }
     Ok(())

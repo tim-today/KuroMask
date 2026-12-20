@@ -1155,7 +1155,7 @@
       uninstalling: false,
       inspect: null,
       inspectErr: "",
-      targetProto: "http",
+      targetProto: "https",
       port: "",
       user: "",
       pass: "",
@@ -1277,7 +1277,8 @@
             <div class="form-field">
               <label class="form-label">Target Proxy Protocol</label>
               <select class="form-select" id="wiz-proto">
-                <option value="http" ${wiz.targetProto === "http" ? "selected" : ""}>HTTP Proxy (Recommended)</option>
+                <option value="https" ${wiz.targetProto === "https" ? "selected" : ""}>HTTPS Proxy (TLS Encrypted · Recommended)</option>
+                <option value="http" ${wiz.targetProto === "http" ? "selected" : ""}>HTTP Proxy (Cleartext)</option>
                 <option value="socks5" ${wiz.targetProto === "socks5" ? "selected" : ""}>SOCKS5 Proxy</option>
               </select>
             </div>

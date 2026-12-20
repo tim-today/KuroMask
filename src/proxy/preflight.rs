@@ -32,16 +32,27 @@ pub async fn run_preflight(
     endpoints: &[String],
     timeout_sec: u64,
 ) -> Result<PreflightResult> {
-    let default_eps = vec![
+    let fallback_eps = vec![
+        "https://ipwho.is/".to_string(),
+        "https://ifconfig.co/json".to_string(),
         "https://ipinfo.io/json".to_string(),
         "https://api.ip.sb/geoip".to_string(),
         "http://ip-api.com/json/?fields=status,message,countryCode,regionName,city,lat,lon,timezone,isp,query".to_string(),
     ];
-    let eps = if endpoints.is_empty() {
-        &default_eps
+    let mut eps: Vec<String> = if endpoints.is_empty() {
+        fallback_eps.clone()
     } else {
-        endpoints
+        let mut merged = Vec::with_capacity(endpoints.len() + 2);
+        // 优先尝试不易触发明文 CONNECT DPI 拦截的端点，再回退用户配置端点
+        for f in ["https://ipwho.is/", "https://ifconfig.co/json"] {
+            if !endpoints.iter().any(|e| e == f) {
+                merged.push(f.to_string());
+            }
+        }
+        merged.extend(endpoints.iter().cloned());
+        merged
     };
+    eps.dedup();
 
     let mut temp_bridge: Option<ProxyBridge> = None;
     let mut builder = reqwest::Client::builder()
@@ -60,7 +71,7 @@ pub async fn run_preflight(
     let client = builder.build()?;
     let mut errs = Vec::new();
 
-    for ep in eps {
+    for ep in &eps {
         let start = Instant::now();
         match client.get(ep).header("Accept", "application/json").send().await {
             Ok(resp) if resp.status().is_success() => {
@@ -174,15 +185,40 @@ fn parse_geoip_response(raw: &str) -> Result<PreflightResult> {
         )
     };
 
+    let tz = {
+        let direct = first_str(&val, &["timezone", "time_zone"]);
+        if !direct.is_empty() {
+            direct
+        } else {
+            val.get("timezone")
+                .and_then(|o| o.get("id"))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        }
+    };
+    let isp = {
+        let direct = first_str(&val, &["isp", "org", "organization", "asn_org"]);
+        if !direct.is_empty() {
+            direct
+        } else {
+            val.get("connection")
+                .and_then(|c| c.get("isp").or_else(|| c.get("org")))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        }
+    };
+
     Ok(PreflightResult {
         ok: true,
         exit_ip,
-        country_code: first_str(&val, &["country", "country_code", "countryCode"])
+        country_code: first_str(&val, &["country_code", "country_iso", "countryCode", "country"])
             .to_ascii_uppercase(),
-        region: first_str(&val, &["region", "regionName"]),
+        region: first_str(&val, &["region", "region_name", "regionName"]),
         city: first_str(&val, &["city"]),
-        isp: first_str(&val, &["isp", "org", "organization"]),
-        timezone: first_str(&val, &["timezone"]),
+        isp,
+        timezone: tz,
         latitude: lat,
         longitude: lon,
         accept_language: String::new(),

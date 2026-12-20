@@ -62,7 +62,7 @@ pub struct DeployProxyRequest {
 }
 
 fn default_target_protocol() -> String {
-    "http".to_string()
+    "https".to_string()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -243,7 +243,9 @@ for SF in /etc/systemd/system/kuromask-proxy-*.service; do
     U_VAL="$(echo "$EXEC_LINE" | sed -n 's/.*--user \([^ ]*\).*/\1/p')"
     PW_VAL="$(echo "$EXEC_LINE" | sed -n 's/.*--pass \([^ ]*\).*/\1/p')"
   else
-    if echo "$EXEC_LINE" | grep -q "socks5://"; then
+    if echo "$EXEC_LINE" | grep -q "http+tls://"; then
+      PROTO="https"
+    elif echo "$EXEC_LINE" | grep -q "socks5://"; then
       PROTO="socks5"
     fi
     CRED_PART="$(echo "$EXEC_LINE" | sed -n 's|.*://\([^@]*\)@:.*|\1|p')"
@@ -279,7 +281,9 @@ if command -v ps >/dev/null 2>&1; then
       U_VAL="$(echo "$LINE" | sed -n 's/.*--user \([^ ]*\).*/\1/p')"
       PW_VAL="$(echo "$LINE" | sed -n 's/.*--pass \([^ ]*\).*/\1/p')"
     else
-      if echo "$LINE" | grep -q "socks5://"; then
+      if echo "$LINE" | grep -q "http+tls://"; then
+        PROTO="https"
+      elif echo "$LINE" | grep -q "socks5://"; then
         PROTO="socks5"
       fi
       P="$(echo "$LINE" | sed -n 's/.*@:\([0-9][0-9]*\).*/\1/p')"
@@ -448,11 +452,12 @@ pub fn build_remote_deploy_script(
     username: &str,
     password: &str,
 ) -> String {
-    let gost_scheme = if protocol == "socks5" {
-        "socks5"
-    } else {
-        "http"
+    let gost_scheme = match protocol {
+        "https" => "http+tls",
+        "socks5" => "socks5",
+        _ => "http",
     };
+    let py_proto = if protocol == "socks5" { "socks5" } else { "http" };
     let py_fallback_b64 = base64::engine::general_purpose::STANDARD.encode(PY_FALLBACK_PROXY);
     let mut rng = rand::thread_rng();
     let mut fallback_candidates = Vec::with_capacity(20);
@@ -474,6 +479,7 @@ set -eu
 
 REQ_PORT="{port}"
 PROTO="{gost_scheme}"
+PY_PROTO="{py_proto}"
 PUSER="{username}"
 PPASS="{password}"
 PY_B64="{py_fallback_b64}"
@@ -604,7 +610,7 @@ fi
 if [ "$ENGINE" = "gost" ]; then
   EXEC_CMD="$GOST_BIN -L ${{PROTO}}://${{PUSER}}:${{PPASS}}@:${{PORT}}"
 else
-  EXEC_CMD="$(command -v python3) $PY_SCRIPT --protocol ${{PROTO}} --port ${{PORT}} --user ${{PUSER}} --pass ${{PPASS}}"
+  EXEC_CMD="$(command -v python3) $PY_SCRIPT --protocol ${{PY_PROTO}} --port ${{PORT}} --user ${{PUSER}} --pass ${{PPASS}}"
 fi
 
 SVC_NAME="kuromask-proxy-${{PORT}}"
@@ -999,11 +1005,12 @@ pub async fn deploy_remote_proxy_over_ssh(
 
     let proto = req.target_protocol.trim().to_ascii_lowercase();
     let target_proto = match proto.as_str() {
-        "" | "http" => "http".to_string(),
+        "" | "https" => "https".to_string(),
+        "http" => "http".to_string(),
         "socks5" => "socks5".to_string(),
         other => {
             return Err(anyhow!(
-                "Unsupported target protocol {:?}: choose \"http\" or \"socks5\"",
+                "Unsupported target protocol {:?}: choose \"https\", \"http\" or \"socks5\"",
                 other
             ))
         }
@@ -1128,9 +1135,15 @@ pub async fn deploy_remote_proxy_over_ssh(
         return Err(anyhow!("Remote deployment did not report a valid listening port"));
     }
 
+    let actual_proto = if engine == "pyproxy" && target_proto == "https" {
+        "http".to_string()
+    } else {
+        target_proto
+    };
+
     let deployed_proxy = ProxyConfig {
         enabled: true,
-        protocol: target_proto,
+        protocol: actual_proto,
         host: ssh_cfg.host.clone(),
         port: actual_port,
         username: proxy_user,
