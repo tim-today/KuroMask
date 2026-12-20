@@ -477,22 +477,42 @@ const FP_INJECT_JS: &str = r#"(function () {
       }
     }
 
-    // 5. Canvas 2D + OffscreenCanvas 确定性 LSB 微扰（Proxy 包装）
+    // 5. Canvas 2D + OffscreenCanvas 边缘感知幂等微扰（纯色块/平坦区域 0 改动，防止 PixelScan 纯色噪声检测）
     if (C.canvas && C.canvas.mode === "farbling") {
-      const amp = Math.max(1, Math.min(4, Number(C.canvas.lsbAmplitude) || 1));
+      const seedInt = xmur3(String(C.seed || "0000") + "|" + siteKey + "|edge")();
       function farblePixels(data, w, h, salt) {
-        if (!data || data.length < 16) return;
-        const rng = makeRng("canvas|" + salt + "|" + w + "x" + h);
-        const totalPx = data.length >>> 2;
-        const spots = Math.min(24, Math.max(4, Math.floor(totalPx / 256)));
-        for (let i = 0; i < spots; i++) {
-          const pxIdx = Math.floor(rng() * totalPx);
-          const off = pxIdx * 4;
-          if (data[off + 3] === 0) continue;
-          const ch = Math.floor(rng() * 3);
-          const delta = rng() < 0.5 ? -amp : amp;
-          const v = data[off + ch] + delta;
-          data[off + ch] = v < 0 ? 0 : (v > 255 ? 255 : v);
+        if (!data || w < 3 || h < 3 || data.length < w * h * 4) return;
+        const saltH = xmur3(String(salt))();
+        const maxEdits = 24;
+        let edits = 0;
+        // 仅扫描内部非边界像素，且仅在上下左右 4 邻域存在明显抗锯齿梯度（>=12）时做基于坐标的幂等 LSB 对齐
+        const stepY = Math.max(1, Math.floor(h / 48));
+        const stepX = Math.max(1, Math.floor(w / 48));
+        for (let y = 1; y < h - 1 && edits < maxEdits; y += stepY) {
+          for (let x = 1; x < w - 1 && edits < maxEdits; x += stepX) {
+            const off = (y * w + x) * 4;
+            const a = data[off + 3];
+            if (a === 0 || a === 255 && data[off] === 0 && data[off + 1] === 0 && data[off + 2] === 0) continue;
+            const r = data[off], g = data[off + 1], b = data[off + 2];
+            const l = off - 4, ri = off + 4, u = off - w * 4, d = off + w * 4;
+            const diff =
+              Math.abs(r - data[l]) + Math.abs(g - data[l + 1]) + Math.abs(b - data[l + 2]) +
+              Math.abs(r - data[ri]) + Math.abs(g - data[ri + 1]) + Math.abs(b - data[ri + 2]) +
+              Math.abs(r - data[u]) + Math.abs(g - data[u + 1]) + Math.abs(b - data[u + 2]) +
+              Math.abs(r - data[d]) + Math.abs(g - data[d + 1]) + Math.abs(b - data[d + 2]);
+            // 纯色或平坦区域 diff === 0，绝不修改
+            if (diff < 24) continue;
+            const hval = Math.imul((x * 73856093) ^ (y * 19349663) ^ seedInt ^ saltH, 2654435761) >>> 0;
+            if ((hval & 3) !== 0) continue;
+            const ch = (hval >>> 2) % 3;
+            const targetBit = (hval >>> 4) & 1;
+            const cur = data[off + ch];
+            // 幂等 LSB 设定：同一坐标无论读取多少次结果 100% 相同
+            if ((cur & 1) !== targetBit) {
+              data[off + ch] = targetBit ? Math.min(255, cur | 1) : Math.max(0, cur & 254);
+            }
+            edits++;
+          }
         }
       }
 
@@ -576,16 +596,27 @@ const FP_INJECT_JS: &str = r#"(function () {
             const res = Reflect.apply(target, thisArg, args);
             try {
               const w = args[2], h = args[3], pixels = args[6];
-              if (pixels && pixels.length >= 16 && (pixels instanceof G.Uint8Array || pixels instanceof G.Uint8ClampedArray)) {
-                const rng = makeRng("webgl|" + w + "x" + h);
-                const count = Math.min(16, Math.max(4, pixels.length >>> 8));
-                for (let i = 0; i < count; i++) {
-                  const idx = Math.floor(rng() * (pixels.length >>> 2)) * 4;
-                  if (pixels[idx + 3] === 0) continue;
-                  const ch = Math.floor(rng() * 3);
-                  const d = rng() < 0.5 ? -1 : 1;
-                  const nv = pixels[idx + ch] + d;
-                  pixels[idx + ch] = nv < 0 ? 0 : (nv > 255 ? 255 : nv);
+              if (pixels && w >= 3 && h >= 3 && pixels.length >= w * h * 4 && (pixels instanceof G.Uint8Array || pixels instanceof G.Uint8ClampedArray)) {
+                const glSeed = xmur3(String(C.seed || "0000") + "|" + siteKey + "|webgl")();
+                let edits = 0;
+                const stepY = Math.max(1, Math.floor(h / 32));
+                const stepX = Math.max(1, Math.floor(w / 32));
+                for (let y = 1; y < h - 1 && edits < 16; y += stepY) {
+                  for (let x = 1; x < w - 1 && edits < 16; x += stepX) {
+                    const idx = (y * w + x) * 4;
+                    if (pixels[idx + 3] === 0) continue;
+                    const l = idx - 4, ri = idx + 4;
+                    const diff = Math.abs(pixels[idx] - pixels[l]) + Math.abs(pixels[idx] - pixels[ri])
+                      + Math.abs(pixels[idx + 1] - pixels[l + 1]) + Math.abs(pixels[idx + 1] - pixels[ri + 1]);
+                    if (diff < 12) continue;
+                    const hv = Math.imul((x * 73856093) ^ (y * 19349663) ^ glSeed, 2654435761) >>> 0;
+                    const ch = hv % 3;
+                    const bit = (hv >>> 2) & 1;
+                    if ((pixels[idx + ch] & 1) !== bit) {
+                      pixels[idx + ch] = bit ? (pixels[idx + ch] | 1) : (pixels[idx + ch] & 254);
+                    }
+                    edits++;
+                  }
                 }
               }
             } catch (_) {}
@@ -616,20 +647,23 @@ const FP_INJECT_JS: &str = r#"(function () {
       });
     }
 
-    // 8. AudioContext / AudioBuffer 确定性微扰（Proxy 包装）
+    // 8. AudioContext / AudioBuffer 确定性微扰（跳过静音与恒定波峰，防止 PixelScan 音频噪声检测）
     if (C.audio && C.audio.mode === "farbling") {
-      const eps = Number(C.audio.noiseEpsilon) || 1e-5;
+      const eps = Math.min(1e-6, Number(C.audio.noiseEpsilon) || 1e-6);
       const patchedBufs = new WeakSet();
       if (G.AudioBuffer && G.AudioBuffer.prototype) {
         wrapMethod(G.AudioBuffer.prototype, "getChannelData", function (target, thisArg, args) {
           const arr = Reflect.apply(target, thisArg, args);
           try {
-            if (arr && arr.length > 0 && !patchedBufs.has(arr)) {
+            if (arr && arr.length > 2 && !patchedBufs.has(arr)) {
               patchedBufs.add(arr);
               const rng = makeRng("audio|" + args[0] + "|" + arr.length);
               const step = Math.max(1, Math.floor(arr.length / 64));
-              for (let i = 0; i < arr.length; i += step) {
-                arr[i] += (rng() - 0.5) * 2 * eps;
+              for (let i = 1; i < arr.length - 1; i += step) {
+                const v = arr[i];
+                // 静音或恒定平台样本绝对不动，仅微调真实变化波形点
+                if (Math.abs(v) < 1e-6 || (v === arr[i - 1] && v === arr[i + 1])) continue;
+                arr[i] = v + (rng() - 0.5) * 2 * eps;
               }
             }
           } catch (_) {}
@@ -641,10 +675,10 @@ const FP_INJECT_JS: &str = r#"(function () {
           const r = Reflect.apply(target, thisArg, args);
           try {
             const arr = args[0];
-            if (arr && arr.length > 0) {
+            if (arr && arr.length > 2) {
               const rng = makeRng("analyser|" + arr.length);
-              for (let i = 0; i < arr.length; i += 8) {
-                if (Number.isFinite(arr[i])) arr[i] += (rng() - 0.5) * 2 * eps;
+              for (let i = 1; i < arr.length - 1; i += 8) {
+                if (Number.isFinite(arr[i]) && arr[i] !== arr[i - 1]) arr[i] += (rng() - 0.5) * 2 * eps;
               }
             }
           } catch (_) {}
@@ -653,35 +687,8 @@ const FP_INJECT_JS: &str = r#"(function () {
       }
     }
 
-    // 9. Fonts & TextMetrics 亚像素微扰（Proxy 包装）
+    // 9. Fonts 跨系统隔离（不再注入非 1/64 像素步进的 measureText 浮点抖动，避免被 PixelScan 一行 JS 识破）
     if (C.fonts) {
-      const jitter = Number(C.fonts.jitter) || 0;
-      if (jitter > 0 && G.CanvasRenderingContext2D && G.CanvasRenderingContext2D.prototype) {
-        const rngCache = new Map();
-        const tmDeltas = new WeakMap();
-        if (G.TextMetrics && G.TextMetrics.prototype) {
-          wrapGetter(G.TextMetrics.prototype, "width", function (target, thisArg, args) {
-            const base = Reflect.apply(target, thisArg, args);
-            const d = tmDeltas.get(thisArg);
-            return d !== undefined ? base + d : base;
-          });
-        }
-        wrapMethod(G.CanvasRenderingContext2D.prototype, "measureText", function (target, thisArg, args) {
-          const m = Reflect.apply(target, thisArg, args);
-          try {
-            const key = String(thisArg.font || "") + "|" + String(args[0] || "").slice(0, 64);
-            let delta = rngCache.get(key);
-            if (delta === undefined) {
-              delta = (makeRng("tm|" + key)() - 0.5) * 2 * jitter;
-              if (rngCache.size > 512) rngCache.clear();
-              rngCache.set(key, delta);
-            }
-            tmDeltas.set(m, delta);
-          } catch (_) {}
-          return m;
-        });
-      }
-
       if (G.FontFaceSet && G.FontFaceSet.prototype) {
         const allowSet = new Set();
         (C.fonts.allowed || []).concat(C.fonts.cjk || []).forEach(function (f) {

@@ -142,21 +142,34 @@ impl PresetPoolProvider {
     }
 
     pub fn generate(&self, opts: &GenerateOptions) -> Result<ProfileConfig> {
+        let mut rng = rand::thread_rng();
         let chosen = if !opts.preset_id.is_empty() {
             self.presets
                 .iter()
                 .find(|p| p.preset_id == opts.preset_id)
                 .ok_or_else(|| anyhow!("preset {:?} not found", opts.preset_id))?
-        } else if !opts.target_os.is_empty() {
-            self.presets
-                .iter()
-                .find(|p| p.os_and_ua.target_os.eq_ignore_ascii_case(&opts.target_os))
-                .or_else(|| self.presets.first())
-                .ok_or_else(|| anyhow!("preset pool is empty"))?
         } else {
-            self.presets
-                .first()
-                .ok_or_else(|| anyhow!("preset pool is empty"))?
+            // 默认优先对齐宿主机 OS，避免 macOS 随机出 Windows 预设导致字体集与渲染管线不匹配触发 PixelScan Masking detected
+            let desired_os = if !opts.target_os.trim().is_empty() {
+                opts.target_os.trim()
+            } else {
+                opts.host_os.trim()
+            };
+            let matched: Vec<&DevicePreset> = if !desired_os.is_empty() {
+                self.presets
+                    .iter()
+                    .filter(|p| p.os_and_ua.target_os.eq_ignore_ascii_case(desired_os))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if !matched.is_empty() {
+                matched[rng.gen_range(0..matched.len())]
+            } else {
+                self.presets
+                    .get(rng.gen_range(0..self.presets.len().max(1)))
+                    .ok_or_else(|| anyhow!("preset pool is empty"))?
+            }
         };
 
         let profile_id = generate_profile_id("km");
@@ -186,6 +199,7 @@ impl PresetPoolProvider {
         overrides.insert("shortcut".to_string(), serde_json::json!("Alt+T"));
 
         let mut cfg = ProfileConfig {
+            browser_mode: Default::default(),
             schema_version: CURRENT_SCHEMA_VERSION.to_string(),
             profile_id: profile_id.clone(),
             name,
@@ -218,6 +232,7 @@ impl PresetPoolProvider {
                     username: String::new(),
                     password: String::new(),
                     ssh_private_key_path: String::new(),
+                    tls_cert_sha256: String::new(),
                     local_bridge_enabled: true,
                     tls_mitm_forbidden: true,
                     remote_dns: true,

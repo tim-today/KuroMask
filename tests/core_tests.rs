@@ -258,6 +258,9 @@ async fn test_launcher_purity_and_automation_guard() {
                 pid: Some(1234),
                 started_at: String::new(),
                 proxy_bridge_addr: String::new(),
+                launch_proxy: String::new(),
+                launch_engine: String::new(),
+                launch_storage: String::new(),
                 automation_mode: false,
                 automation_engine: String::new(),
                 cdp_port: Some(9222),
@@ -386,6 +389,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
         username: "u1".into(),
         password: "p1".into(),
         ssh_private_key_path: String::new(),
+        tls_cert_sha256: String::new(),
         local_bridge_enabled: true,
         tls_mitm_forbidden: true,
         remote_dns: true,
@@ -403,6 +407,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
             username: String::new(),
             password: String::new(),
             ssh_private_key_path: String::new(),
+            tls_cert_sha256: String::new(),
             local_bridge_enabled: true,
             tls_mitm_forbidden: true,
             remote_dns: true,
@@ -444,6 +449,7 @@ async fn test_zero_mitm_bridge_socks5_http_and_preflight() {
             username: String::new(),
             password: String::new(),
             ssh_private_key_path: String::new(),
+            tls_cert_sha256: String::new(),
             local_bridge_enabled: true,
             tls_mitm_forbidden: true,
             remote_dns: true,
@@ -548,6 +554,15 @@ async fn test_l1_rest_api_flow() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
+
+    // A stopped browser must not cause a direct request to a diagnostic target.
+    let response = app.clone().oneshot(
+        Request::builder()
+            .method("POST")
+            .uri(format!("/api/v1/profiles/{}/test-google", created.profile_id))
+            .body(Body::empty()).unwrap()
+    ).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
 
     // 5. Embedded Stitch UI & Settings routes
     for uri in ["/", "/assets/app.css", "/assets/app.js", "/assets/app_icon.png"] {
@@ -929,6 +944,8 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--disable-infobars")));
     assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--disable-blink-features")));
     assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--fingerprint-brand-version")));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--fingerprint-platform-version")));
+    assert!(!fp_cpp_plan.args.iter().any(|a| a.starts_with("--accept-lang")));
     assert_eq!(
         kuromask::runtime::chromium_dl::classify_browser_engine(Path::new(
             "/Users/tim/Library/Application Support/KuroMask/fingerprint-chromium/Chromium.app/Contents/MacOS/Chromium"
@@ -939,6 +956,11 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
         kuromask::runtime::launcher::derive_u32_seed("00000000abcdef12"),
         0
     );
+    // 防止超过 i32::MAX 导致 C++ base::StringToInt 溢出退化为 0
+    for s in ["862ec831aaaaaaaa", "ffffffffbbbbbbbb", "9399d989cccccccc"] {
+        let v = kuromask::runtime::launcher::derive_u32_seed(s);
+        assert!(v >= 1 && v <= i32::MAX as u32, "seed {s} produced {v}");
+    }
 
     let plan = build_launch_plan(
         &cfg,
@@ -1126,4 +1148,149 @@ fn ssh_https_deployment_stops_before_changing_services() {
     let occupied = run();
     assert!(!occupied.status.success());
     assert!(String::from_utf8_lossy(&occupied.stderr).contains("already assigned"));
+}
+
+#[tokio::test]
+async fn browser_data_directory_survives_regeneration_and_rejects_sharing() {
+    let tmp = tempdir().unwrap();
+    let store = Store::new(tmp.path().to_owned()).unwrap();
+    let reg = Registry::new(None, None).unwrap();
+    let profile = reg.generate("preset_pool", &GenerateOptions::default()).await.unwrap();
+    let original = store.create(&profile).unwrap();
+    let mut other = store.clone_profile(&original.profile_id, None).unwrap();
+    let mut edited = original.clone();
+    edited.storage.user_data_dir_rel = other.storage.user_data_dir_rel.clone();
+    assert!(store.resolve_user_data_dir(&edited).is_err());
+    let saved = store.update(&edited).unwrap();
+    assert_eq!(saved.storage.user_data_dir_rel, original.storage.user_data_dir_rel);
+
+    let legacy = "profiles/km_orphaned/user_data";
+    std::fs::create_dir_all(tmp.path().join(legacy)).unwrap();
+    let save_legacy = |cfg: &ProfileConfig| {
+        let path = store.profile_dir(&cfg.profile_id).unwrap().join("profile_config.json");
+        std::fs::write(path, serde_json::to_vec(cfg).unwrap()).unwrap();
+    };
+    edited.storage.user_data_dir_rel = legacy.into();
+    save_legacy(&edited);
+    assert_eq!(store.resolve_user_data_dir(&edited).unwrap(), tmp.path().join(legacy));
+    other.storage.user_data_dir_rel = legacy.into();
+    save_legacy(&other);
+    assert!(store.resolve_user_data_dir(&edited).is_err());
+    assert!(store.export_zip_bytes(&other.profile_id).is_err());
+    edited.storage.user_data_dir_rel = "../escape".into();
+    assert!(store.resolve_user_data_dir(&edited).is_err());
+}
+
+#[tokio::test]
+async fn malformed_https_pin_is_rejected_before_starting_bridge() {
+    let px = ProxyConfig {
+        enabled: true,
+        protocol: "https".into(),
+        host: "127.0.0.1".into(),
+        port: 443,
+        tls_mitm_forbidden: true,
+        tls_cert_sha256: "not-a-pin".into(),
+        ..Default::default()
+    };
+    assert!(ProxyBridge::start(px).await.is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn self_signed_https_proxy_requires_matching_pin() {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    use tokio_rustls::TlsAcceptor;
+
+    let dir = tempdir().unwrap();
+    let output = std::process::Command::new("openssl")
+        .current_dir(dir.path())
+        .args(["req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+               "-subj", "/CN=localhost", "-outform", "DER", "-out", "cert.der", "-keyout", "key.pem"])
+        .output().unwrap();
+    assert!(output.status.success());
+    let cert = CertificateDer::from(std::fs::read(dir.path().join("cert.der")).unwrap());
+    let pin = hex::encode(ring::digest::digest(&ring::digest::SHA256, &cert));
+    use rustls::pki_types::pem::PemObject;
+    let key = PrivateKeyDer::from_pem_file(dir.path().join("key.pem")).unwrap();
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let server = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions().unwrap()
+        .with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+    let acceptor = TlsAcceptor::from(Arc::new(server));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut px = ProxyConfig {
+        enabled: true,
+        protocol: "https".into(),
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        tls_mitm_forbidden: true,
+        ..Default::default()
+    };
+    let task = tokio::spawn(async move {
+        for _ in 0..3 {
+            let (socket, _) = listener.accept().await.unwrap();
+            if let Ok(mut tls) = acceptor.accept(socket).await {
+                let mut buf = [0; 512];
+                let n = tls.read(&mut buf).await.unwrap();
+                assert!(buf[..n].starts_with(b"CONNECT example.org:443 "));
+                tls.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+            }
+        }
+    });
+    assert!(dial_upstream(&px, "example.org", 443).await.is_err());
+    px.tls_cert_sha256 = "00".repeat(32);
+    assert!(dial_upstream(&px, "example.org", 443).await.is_err());
+    px.tls_cert_sha256 = pin;
+    dial_upstream(&px, "example.org", 443).await.unwrap();
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn native_browser_mode_is_isolated_and_preserves_proxy() {
+    use kuromask::config::BrowserMode;
+    use kuromask::runtime::{chromium_dl::BrowserEngineKind, launcher::build_launch_plan_for_engine};
+    let tmp = tempdir().unwrap();
+    let store = Store::new(tmp.path().to_owned()).unwrap();
+    let mut cfg = Registry::new(None, None).unwrap()
+        .generate("preset_pool", &GenerateOptions {
+            name: "Native".into(),
+            preset_id: "macos14_m2_chrome131_1440x900".into(),
+            host_os: "macos".into(),
+            ..Default::default()
+        }).await.unwrap();
+    let mut legacy = serde_json::to_value(&cfg).unwrap();
+    legacy.as_object_mut().unwrap().remove("browser_mode");
+    assert_eq!(serde_json::from_value::<ProfileConfig>(legacy).unwrap().browser_mode, BrowserMode::Inherit);
+    cfg.browser_mode = BrowserMode::ChromeForTesting;
+    cfg.network_and_proxy.proxy.enabled = true;
+    cfg.automation.enabled = false;
+    let saved = store.create(&cfg).unwrap();
+    let dir = store.resolve_user_data_dir(&saved).unwrap();
+    let plan = |kind| build_launch_plan_for_engine(&saved, &dir, Path::new("unused"),
+        Some("127.0.0.1:17891"), &["extension".into()], kind);
+    assert!(plan(BrowserEngineKind::FingerprintChromium).is_err());
+    let launch = plan(BrowserEngineKind::StandardChromium).unwrap();
+    assert_eq!(launch.cdp_port, 0);
+    assert!(launch.args.iter().any(|a| a == "--proxy-server=http://127.0.0.1:17891"));
+    for arg in launch.args {
+        assert!(["--user-data-dir=", "--no-first-run", "--no-default-browser-check",
+            "--proxy-server=", "--force-webrtc-ip-handling-policy="]
+            .iter().any(|prefix| arg.starts_with(prefix)), "{arg}");
+    }
+    cfg.browser_mode = BrowserMode::Inherit;
+    assert!(store.update(&cfg).is_err());
+    assert_eq!(store.get(&cfg.profile_id).unwrap().browser_mode, BrowserMode::ChromeForTesting);
+}
+
+#[test]
+fn missing_native_browser_does_not_use_global_binary() {
+    let tmp = tempdir().unwrap();
+    let data = tmp.path().to_owned();
+    let mut app = AppConfig::default_with_dir(data.clone());
+    app.chromium_path = std::env::current_exe().unwrap().display().to_string();
+    let mgr = RuntimeManager::new(Arc::new(RwLock::new(app)), Arc::from(new_adapter()),
+        Arc::new(Store::new(data.clone()).unwrap()), Arc::new(ExtensionManager::new(data).unwrap()));
+    assert!(mgr.resolve_chromium_path().is_ok());
+    assert!(mgr.resolve_profile_browser(kuromask::config::BrowserMode::ChromeForTesting).is_err());
 }

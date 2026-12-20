@@ -1,7 +1,7 @@
 pub mod chromium_dl;
 pub mod launcher;
 
-use crate::config::AppConfig;
+use crate::config::{AppConfig, BrowserMode};
 use crate::extension::ExtensionManager;
 use crate::fingerprint::validator::{validate, Severity, ValidationContext, ValidationReport};
 use crate::platform::{
@@ -37,6 +37,12 @@ pub struct SessionStatus {
     pub started_at: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub proxy_bridge_addr: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub launch_proxy: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub launch_storage: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub launch_engine: String,
     pub automation_mode: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub automation_engine: String,
@@ -112,6 +118,19 @@ impl RuntimeManager {
         self.adapter.detect_chromium(&data_dir)
     }
 
+    pub fn resolve_profile_browser(&self, mode: BrowserMode) -> Result<PathBuf> {
+        match mode {
+            BrowserMode::Inherit => self.resolve_chromium_path(),
+            BrowserMode::SystemChrome => chromium_dl::detect_system_branded_chrome()
+                .ok_or_else(|| anyhow!("System Chrome unavailable. Install Google Chrome first.")),
+            BrowserMode::ChromeForTesting => {
+                let cfg = self.app_cfg.read().unwrap();
+                chromium_dl::expected_installed_binary(&cfg.data_dir)
+                    .ok_or_else(|| anyhow!("Install Chrome for Testing in Settings first."))
+            }
+        }
+    }
+
     pub async fn start(
         &self,
         profile_id: &str,
@@ -139,18 +158,29 @@ impl RuntimeManager {
             .get(profile_id)
             .map_err(|e| (e.to_string(), None))?;
 
+        let native = cfg.browser_mode.is_native();
+        let chromium_bin = self.resolve_profile_browser(cfg.browser_mode)
+            .map_err(|e| (e.to_string(), None))?;
+        let engine_kind = chromium_dl::classify_browser_engine(&chromium_bin);
+        let px = &mut cfg.network_and_proxy.proxy;
+        if px.enabled && px.protocol.eq_ignore_ascii_case("https") && !px.tls_cert_sha256.is_empty() {
+            px.local_bridge_enabled = true;
+        }
+        // Check ownership before preflight can update profile data.
+        let ud_dir = self.store.resolve_user_data_dir(&cfg).map_err(|e| (e.to_string(), None))?;
+
         // 1. 注入当前宿主机真实 CJK 回退字体策略，防止跨系统伪装中文乱码
         cfg.fonts.host_cjk_fallback_policy.enabled = true;
         cfg.fonts.host_cjk_fallback_policy.detected_host_os = self.adapter.os_name().to_string();
         cfg.fonts.host_cjk_fallback_policy.preserved_cjk_fonts =
             self.adapter.host_cjk_fallback_fonts();
 
-        // 2. 启动前出口 IP / 时区 / 语言预检
+        // 2. 启动前出口 IP / 时区 / 语言预检：
+        // 无论代理还是直连（例如宿主机开启了 Clash / WARP / VPN），均在启动前自动对齐真实出口 IP 时区，
+        // 彻底避免随机默认时区（如 America/Los_Angeles）与真实出口 IP（如 Asia/Tokyo）冲突触发 PixelScan Masking detected。
         let mut preflight_res = None;
-        if cfg.network_and_proxy.ip_preflight.enabled
-            && !opts.skip_preflight
-            && cfg.network_and_proxy.proxy.enabled
-        {
+        let proxy_enabled = cfg.network_and_proxy.proxy.enabled;
+        if cfg.network_and_proxy.ip_preflight.enabled && !opts.skip_preflight {
             let (default_eps, timeout_sec) = {
                 let ac = self.app_cfg.read().unwrap();
                 (ac.probe_endpoints.clone(), ac.preflight_timeout_sec)
@@ -160,7 +190,12 @@ impl RuntimeManager {
             } else {
                 cfg.network_and_proxy.ip_preflight.probe_endpoints.clone()
             };
-            match run_preflight(&cfg.network_and_proxy.proxy, &eps, timeout_sec).await {
+            let effective_timeout = if proxy_enabled {
+                timeout_sec
+            } else {
+                timeout_sec.min(5)
+            };
+            match run_preflight(&cfg.network_and_proxy.proxy, &eps, effective_timeout).await {
                 Ok(mut res) => {
                     apply_preflight_to_profile(&mut cfg, &mut res);
                     if let Ok(updated) = self.store.update(&cfg) {
@@ -169,7 +204,7 @@ impl RuntimeManager {
                     preflight_res = Some(res);
                 }
                 Err(e) => {
-                    if cfg.network_and_proxy.ip_preflight.block_on_proxy_error {
+                    if proxy_enabled && cfg.network_and_proxy.ip_preflight.block_on_proxy_error {
                         return Err((format!("Launch blocked (proxy preflight failed): {}", e), None));
                     }
                 }
@@ -188,18 +223,9 @@ impl RuntimeManager {
         }
 
         // 4. 探测浏览器内核并准备独立 user_data 与扩展目录
-        let chromium_bin = self
-            .resolve_chromium_path()
-            .map_err(|e| (e.to_string(), None))?;
-        let engine_kind = chromium_dl::classify_browser_engine(&chromium_bin);
-
-        let ud_dir = self
-            .store
-            .resolve_user_data_dir(&cfg)
-            .map_err(|e| (e.to_string(), None))?;
         std::fs::create_dir_all(&ud_dir).map_err(|e| (e.to_string(), None))?;
 
-        let ext_dirs = if engine_kind == chromium_dl::BrowserEngineKind::StandardChromium {
+        let ext_dirs = if !native && engine_kind == chromium_dl::BrowserEngineKind::StandardChromium {
             self.ext_mgr
                 .prepare_profile_extensions(&cfg)
                 .map_err(|e| (format!("Prepare extensions failed: {}", e), None))?
@@ -208,10 +234,12 @@ impl RuntimeManager {
             Vec::new()
         };
 
-        let runtime_fp_path = self
-            .store
-            .write_runtime_fingerprint_config(&cfg)
-            .map_err(|e| (e.to_string(), None))?;
+        let runtime_fp_path = if native {
+            PathBuf::new()
+        } else {
+            self.store.write_runtime_fingerprint_config(&cfg)
+                .map_err(|e| (e.to_string(), None))?
+        };
 
         // 5. 按内核类型构建最优启动参数
         let plan = launcher::build_launch_plan_for_engine(
@@ -253,6 +281,9 @@ impl RuntimeManager {
                 pid: None,
                 started_at: String::new(),
                 proxy_bridge_addr: String::new(),
+                launch_proxy: String::new(),
+                launch_engine: String::new(),
+                launch_storage: String::new(),
                 automation_mode: cfg.automation.enabled,
                 automation_engine: String::new(),
                 cdp_port: None,
@@ -275,18 +306,27 @@ impl RuntimeManager {
             Vec::new()
         };
 
-        // 7.5 将目标语言写入 Default/Preferences（确保未打补丁的原生 Chromium 也立即生效 Accept-Language / navigator.languages）
-        let _ = launcher::sync_chromium_preferences_locale(&ud_dir, &cfg);
-
-        // 8. 跨平台子进程组拉起（通过环境变量与 Local State 同步语言，绝不追加位置参数防止误开 URL）
         let mut cmd = Command::new(&chromium_bin);
         cmd.args(&plan.args);
-        self.adapter.apply_locale_launch_args(
-            &mut cmd,
-            &cfg.network_and_proxy.locale_and_timezone.intl_locale,
-        );
-        self.adapter
-            .apply_timezone_env(&mut cmd, &cfg.network_and_proxy.locale_and_timezone.timezone);
+        if !native {
+            let _ = launcher::sync_chromium_preferences_locale(&ud_dir, &cfg);
+            self.adapter.apply_locale_launch_args(
+                &mut cmd,
+                &cfg.network_and_proxy.locale_and_timezone.intl_locale,
+            );
+            // 仅当有可靠时区（已启用代理、已关闭自动对齐、或刚通过出口 IP 预检对齐）时注入 TZ 环境变量；
+            // 直连且离线未完成预检时沿用宿主机系统时区，避免硬塞假时区与出口 IP 冲突。
+            let tz_verified = proxy_enabled
+                || !cfg.network_and_proxy.locale_and_timezone.auto_align_with_exit_ip
+                || preflight_res.is_some()
+                || !cfg.network_and_proxy.ip_preflight.last_exit_ip.is_empty();
+            if tz_verified {
+                self.adapter.apply_timezone_env(
+                    &mut cmd,
+                    &cfg.network_and_proxy.locale_and_timezone.timezone,
+                );
+            }
+        }
         self.adapter.configure_process_group(&mut cmd);
 
         let mut child = cmd
@@ -305,6 +345,23 @@ impl RuntimeManager {
             pid: Some(pid),
             started_at: Local::now().to_rfc3339(),
             proxy_bridge_addr: bridge_addr,
+            launch_engine: match cfg.browser_mode {
+                BrowserMode::Inherit => engine_kind.as_str(),
+                BrowserMode::SystemChrome => "system_chrome",
+                BrowserMode::ChromeForTesting => "chrome_for_testing",
+            }.into(),
+            launch_storage: cfg.storage.user_data_dir_rel.clone(),
+            launch_proxy: {
+                let px = &cfg.network_and_proxy.proxy;
+                if px.enabled {
+                    let tls = if px.protocol.eq_ignore_ascii_case("https") && px.local_bridge_enabled {
+                        if px.tls_cert_sha256.is_empty() { " · WebPKI" } else { " · SHA-256 pin" }
+                    } else { "" };
+                    format!("{}://{}:{}{}", px.protocol, px.host, px.port, tls)
+                } else {
+                    "direct".into()
+                }
+            },
             automation_mode: cfg.automation.enabled,
             automation_engine: if cfg.automation.enabled {
                 cfg.automation.engine.clone()
@@ -389,6 +446,9 @@ impl RuntimeManager {
             pid: None,
             started_at: String::new(),
             proxy_bridge_addr: String::new(),
+            launch_proxy: String::new(),
+            launch_engine: String::new(),
+            launch_storage: String::new(),
             automation_mode: false,
             automation_engine: String::new(),
             cdp_port: None,

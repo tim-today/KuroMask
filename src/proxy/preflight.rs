@@ -1,6 +1,6 @@
 use crate::config::{ProfileConfig, ProxyConfig};
 use crate::proxy::ProxyBridge;
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use chrono::Local;
 use serde::Serialize;
 use serde_json::Value;
@@ -59,13 +59,19 @@ pub async fn run_preflight(
         .user_agent("curl/8.7.1");
 
     if px.enabled && !px.protocol.eq_ignore_ascii_case("direct") {
+        if px.protocol.eq_ignore_ascii_case("https") {
+            tokio::time::timeout(
+                Duration::from_secs(timeout_sec.max(5)),
+                crate::proxy::bridge::connect_upstream_https_stream(px),
+            ).await.context("HTTPS proxy TLS handshake timed out")??;
+        }
         let bridge = ProxyBridge::start(px.clone()).await?;
         let socks_url = format!("socks5h://{}", bridge.addr_string());
         builder = builder.proxy(reqwest::Proxy::all(&socks_url)?);
         temp_bridge = Some(bridge);
-    } else {
-        builder = builder.no_proxy();
     }
+    // 直连模式不调用 .no_proxy()，与 Chromium 默认行为一致：自动沿用系统代理或 TUN，
+    // 确保探测到的出口 IP / 时区与浏览器实际访问 PixelScan 等检测站完全一致。
 
     let client = builder.build()?;
     let mut errs = Vec::new();

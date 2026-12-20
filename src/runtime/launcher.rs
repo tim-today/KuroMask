@@ -12,12 +12,16 @@ pub struct LaunchPlan {
     pub cdp_port: u16,
 }
 
-/// 将 16 进制确定性 `fingerprint_seed` 稳定映射为非零 32 位整数种子，供 `fingerprint-chromium` C++ 内核使用。
+/// 将 16 进制确定性 `fingerprint_seed` 稳定映射为正有符号 31 位整数（1..=2_147_483_647），
+/// 供 `fingerprint-chromium` C++ 内核使用。
+/// 注意：上游 C++ 源码在 `GetChromiumVersion()` / `GetPlatformVersion()` 中使用有符号 `base::StringToInt(..., &seed)`，
+/// 若超过 `i32::MAX`（2,147,483,647）会解析失败退化为 `seed = 0`，因此必须掩码 `& 0x7FFF_FFFF`。
 pub fn derive_u32_seed(seed_str: &str) -> u32 {
     let cleaned = seed_str.trim();
     if cleaned.len() >= 8 {
         if let Ok(v) = u32::from_str_radix(&cleaned[..8], 16) {
-            return if v == 0 { 1 } else { v };
+            let clamped = v & 0x7FFF_FFFF;
+            return if clamped == 0 { 1 } else { clamped };
         }
     }
     // FNV-1a 32-bit fallback
@@ -26,7 +30,8 @@ pub fn derive_u32_seed(seed_str: &str) -> u32 {
         h ^= *b as u32;
         h = h.wrapping_mul(16777619);
     }
-    if h == 0 { 1 } else { h }
+    let clamped = h & 0x7FFF_FFFF;
+    if clamped == 0 { 1 } else { clamped }
 }
 
 /// 按 Profile 配置构建 Chromium 启动参数（兼容旧调用签名，默认 StandardChromium）。
@@ -84,6 +89,10 @@ pub fn build_launch_plan_for_engine(
     extension_dirs: &[PathBuf],
     engine_kind: BrowserEngineKind,
 ) -> Result<LaunchPlan> {
+    let native = cfg.browser_mode.is_native();
+    if native && engine_kind == BrowserEngineKind::FingerprintChromium {
+        return Err(anyhow!("Native mode requires an unmodified Chrome installation"));
+    }
     let is_branded_chrome = engine_kind == BrowserEngineKind::BrandedGoogleChrome;
     let is_fp_chromium = engine_kind == BrowserEngineKind::FingerprintChromium;
 
@@ -93,7 +102,7 @@ pub fn build_launch_plan_for_engine(
         "--no-default-browser-check".to_string(),
     ];
 
-    if engine_kind == BrowserEngineKind::StandardChromium {
+    if !native && engine_kind == BrowserEngineKind::StandardChromium {
         args.push("--disable-infobars".to_string());
         args.push("--disable-blink-features=AutomationControlled".to_string());
         args.push("--password-store=basic".to_string());
@@ -105,7 +114,11 @@ pub fn build_launch_plan_for_engine(
     }
 
     if is_fp_chromium {
-        // C++ 内核级指纹隔离标志（零 JS 原型篡改、零 --load-extension）
+        // C++ 内核级指纹隔离标志（零 JS 原型篡改、零 --load-extension）：
+        // 1. seed 严格落在 1..=i32::MAX，确保 C++ base::StringToInt 与 StringToUint 100% 一致；
+        // 2. 不强行覆写过旧的 --fingerprint-platform-version（如 14.x 搭配 Chrome 152），
+        //    交给 C++ 内核按 seed 从同期真实系统版本池确定性派生，避免版本年代失配触发 PixelScan；
+        // 3. 使用 --fingerprint-brand=Chrome 且不篡改大版本号（零 Version Lie）。
         let seed_u32 = derive_u32_seed(&cfg.fingerprint_seed);
         args.push(format!("--fingerprint={}", seed_u32));
 
@@ -113,11 +126,6 @@ pub fn build_launch_plan_for_engine(
         if matches!(plat.as_str(), "macos" | "windows" | "linux") {
             args.push(format!("--fingerprint-platform={}", plat));
         }
-        let os_ver = cfg.os_and_ua.os_version.trim();
-        if !os_ver.is_empty() {
-            args.push(format!("--fingerprint-platform-version={}", os_ver));
-        }
-        // 使用真实 Chrome 品牌且不强制篡改大版本号，确保与实际 C++ 内核版本 100% 一致（零 Version Lie）
         args.push("--fingerprint-brand=Chrome".to_string());
 
         if cfg.hardware.hardware_concurrency > 0 {
@@ -127,12 +135,18 @@ pub fn build_launch_plan_for_engine(
             ));
         }
         if cfg.hardware.device_memory >= 1.0 {
-            args.push(format!(
-                "--fingerprint-device-memory={}",
-                cfg.hardware.device_memory.round() as u32
-            ));
+            // 对齐 fingerprint-chromium C++ 白名单 {2, 4, 8, 16, 32}
+            let raw = cfg.hardware.device_memory.round() as u32;
+            let mem = match raw {
+                0..=2 => 2,
+                3..=4 => 4,
+                5..=8 => 8,
+                9..=16 => 16,
+                _ => 32,
+            };
+            args.push(format!("--fingerprint-device-memory={}", mem));
         }
-    } else if engine_kind == BrowserEngineKind::StandardChromium {
+    } else if !native && engine_kind == BrowserEngineKind::StandardChromium {
         let ua = cfg.os_and_ua.user_agent.trim();
         if !ua.is_empty() {
             args.push(format!("--user-agent={}", ua));
@@ -145,27 +159,36 @@ pub fn build_launch_plan_for_engine(
         }
     }
 
-    let tz = cfg.network_and_proxy.locale_and_timezone.timezone.trim();
-    if !tz.is_empty() {
-        args.push(format!("--timezone={}", tz));
-    }
-    let locale = cfg.network_and_proxy.locale_and_timezone.intl_locale.trim();
-    if !locale.is_empty() {
-        args.push(format!("--lang={}", locale));
-    }
-    let accept_lang = cfg
-        .network_and_proxy
-        .locale_and_timezone
-        .accept_language
-        .trim();
-    if !accept_lang.is_empty() {
-        args.push(format!("--accept-lang={}", accept_lang));
-    }
-    if cfg.screen.initial_window_width > 0 && cfg.screen.initial_window_height > 0 {
-        args.push(format!(
-            "--window-size={},{}",
-            cfg.screen.initial_window_width, cfg.screen.initial_window_height
-        ));
+    if !native {
+        let tz = cfg.network_and_proxy.locale_and_timezone.timezone.trim();
+        let tz_safe = cfg.network_and_proxy.proxy.enabled
+            || !cfg.network_and_proxy.locale_and_timezone.auto_align_with_exit_ip
+            || !cfg.network_and_proxy.ip_preflight.last_exit_ip.is_empty();
+        // 官方 Chrome 不识别自定义 --timezone（仅靠 TZ 环境变量），仅对 C++ 指纹内核与标准 Chromium 传入 --timezone
+        if !tz.is_empty() && tz_safe && !is_branded_chrome {
+            args.push(format!("--timezone={}", tz));
+        }
+        let locale = cfg.network_and_proxy.locale_and_timezone.intl_locale.trim();
+        if !locale.is_empty() {
+            args.push(format!("--lang={}", locale));
+        }
+        // 注意：不在官方 Chrome 或 C++ 指纹内核上传入非标准的 --accept-lang，语言优先级已通过 Default/Preferences 同步
+        if engine_kind == BrowserEngineKind::StandardChromium {
+            let accept_lang = cfg
+                .network_and_proxy
+                .locale_and_timezone
+                .accept_language
+                .trim();
+            if !accept_lang.is_empty() {
+                args.push(format!("--accept-lang={}", accept_lang));
+            }
+        }
+        if cfg.screen.initial_window_width > 0 && cfg.screen.initial_window_height > 0 {
+            args.push(format!(
+                "--window-size={},{}",
+                cfg.screen.initial_window_width, cfg.screen.initial_window_height
+            ));
+        }
     }
 
     if cfg.network_and_proxy.proxy.enabled {
@@ -187,15 +210,16 @@ pub fn build_launch_plan_for_engine(
         }
     }
 
+    // 仅在启用代理时强制限制非代理 UDP，避免直连模式下 WebRTC 行为异常
     let webrtc_pol = cfg.network_and_proxy.webrtc.policy.trim();
-    if !webrtc_pol.is_empty() {
+    if cfg.network_and_proxy.proxy.enabled && !webrtc_pol.is_empty() {
         if is_fp_chromium && webrtc_pol == "disable_non_proxied_udp" {
             args.push("--disable-non-proxied-udp".to_string());
         }
         args.push(format!("--force-webrtc-ip-handling-policy={}", webrtc_pol));
     }
 
-    if engine_kind == BrowserEngineKind::StandardChromium && !extension_dirs.is_empty() {
+    if !native && engine_kind == BrowserEngineKind::StandardChromium && !extension_dirs.is_empty() {
         let joined = extension_dirs
             .iter()
             .map(|p| p.display().to_string())
