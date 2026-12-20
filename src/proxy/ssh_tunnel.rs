@@ -54,34 +54,76 @@ impl SshTunnelPool {
         Ok(fresh)
     }
 
+    async fn invalidate_if_same(&self, failed: &Arc<client::Handle<SshClientHandler>>) {
+        let mut guard = self.handle.lock().await;
+        if let Some(ref existing) = *guard {
+            if Arc::ptr_eq(existing, failed) {
+                *guard = None;
+            }
+        }
+    }
+
     /// 通过复用 SSH 会话打开 direct-tcpip 通道（域名由远端 SSH 服务器解析，零本地 DNS 泄露）。
+    /// 关键修复：单个目标返回 ChannelOpenFailure 时绝不销毁健康的共享 SSH 会话，避免打断并发 HTTPS/TLS 握手。
     pub async fn open_direct_tcpip(
         &self,
         target_host: &str,
         target_port: u16,
+        originator_port: u16,
     ) -> Result<Box<dyn AsyncStream>> {
+        let orig_port = if originator_port == 0 {
+            54321u32
+        } else {
+            originator_port as u32
+        };
+
         let first = self.ensure_connected().await?;
-        match first
-            .channel_open_direct_tcpip(target_host, target_port as u32, "127.0.0.1", 0)
-            .await
-        {
-            Ok(ch) => Ok(Box::new(ch.into_stream())),
-            Err(_) => {
-                // 会话若刚被远端断开，自动重连一次重试
-                {
-                    let mut guard = self.handle.lock().await;
-                    *guard = None;
-                }
+        let open_res = tokio::time::timeout(
+            Duration::from_secs(15),
+            first.channel_open_direct_tcpip(target_host, target_port as u32, "127.0.0.1", orig_port),
+        )
+        .await;
+
+        match open_res {
+            Ok(Ok(ch)) => Ok(Box::new(ch.into_stream())),
+            Ok(Err(russh::Error::ChannelOpenFailure(reason))) => {
+                // 目标站点不可达/被拒属于单通道失败，共享 SSH 会话仍然健康，直接报错不重建会话
+                Err(anyhow!(
+                    "SSH direct-tcpip rejected for {}:{} ({:?})",
+                    target_host,
+                    target_port,
+                    reason
+                ))
+            }
+            Ok(Err(_)) | Err(_) => {
+                // 仅当底层 SSH 传输断开或会话超时卡死时，按指针原子替换并重连一次
+                self.invalidate_if_same(&first).await;
                 let retry = self.ensure_connected().await?;
-                let ch = retry
-                    .channel_open_direct_tcpip(target_host, target_port as u32, "127.0.0.1", 0)
-                    .await
-                    .with_context(|| {
-                        format!(
-                            "SSH direct-tcpip failed for {}:{} via {}:{}",
-                            target_host, target_port, self.cfg.host, self.cfg.port
-                        )
-                    })?;
+                let ch = tokio::time::timeout(
+                    Duration::from_secs(15),
+                    retry.channel_open_direct_tcpip(
+                        target_host,
+                        target_port as u32,
+                        "127.0.0.1",
+                        orig_port,
+                    ),
+                )
+                .await
+                .map_err(|_| {
+                    anyhow!(
+                        "SSH direct-tcpip timed out for {}:{} via {}:{}",
+                        target_host,
+                        target_port,
+                        self.cfg.host,
+                        self.cfg.port
+                    )
+                })?
+                .with_context(|| {
+                    format!(
+                        "SSH direct-tcpip failed for {}:{} via {}:{}",
+                        target_host, target_port, self.cfg.host, self.cfg.port
+                    )
+                })?;
                 Ok(Box::new(ch.into_stream()))
             }
         }
@@ -109,9 +151,13 @@ async fn connect_and_authenticate(cfg: &ProxyConfig) -> Result<client::Handle<Ss
     }
 
     let ssh_cfg = Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(300)),
+        inactivity_timeout: None,
         keepalive_interval: Some(Duration::from_secs(20)),
-        keepalive_max: 3,
+        keepalive_max: 5,
+        window_size: 4 * 1024 * 1024,
+        maximum_packet_size: 32768,
+        channel_buffer_size: 256,
+        nodelay: true,
         ..Default::default()
     });
 

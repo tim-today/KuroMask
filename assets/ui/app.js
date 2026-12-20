@@ -27,6 +27,7 @@
       btn_import_zip: "Import ZIP",
       btn_new_profile: "New Profile",
       btn_launch: "Launch",
+      btn_starting: "Starting...",
       btn_stop: "Stop",
       btn_edit_short: "Edit Full",
       btn_audit_short: "Audit (R01~R16)",
@@ -133,6 +134,7 @@
       btn_import_zip: "导入 ZIP",
       btn_new_profile: "新建环境",
       btn_launch: "启动",
+      btn_starting: "启动中...",
       btn_stop: "停止",
       btn_edit_short: "编辑全部指纹",
       btn_audit_short: "自检 (R01~R16)",
@@ -239,6 +241,7 @@
       btn_import_zip: "ZIP インポート",
       btn_new_profile: "新規作成",
       btn_launch: "起動",
+      btn_starting: "起動中...",
       btn_stop: "停止",
       btn_edit_short: "詳細編集",
       btn_audit_short: "整合性チェック",
@@ -332,6 +335,7 @@
     sidebarOpen: false,
     inspectorOpen: false,
     selectedIds: new Set(),
+    startingIds: new Set(),
     filterGroup: null,
     runningOnly: false,
     searchQuery: "",
@@ -636,6 +640,7 @@
       const geoText = cc ? `${cc}${pf.last_city ? ", " + pf.last_city : ""}` : t("not_checked");
       const bridgeText = px.enabled && px.protocol !== "direct" ? ` (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"})` : "";
 
+      const isStarting = !!st.starting || state.startingIds.has(p.profile_id);
       const card = document.createElement("article");
       card.className = "profile-card" + (selected ? " selected" : "");
       card.innerHTML = `
@@ -647,11 +652,13 @@
             ${
               st.running
                 ? `<span class="pill pill-sm pill-success"><span class="dot dot-success"></span>${esc(t("status_running"))} · PID ${st.pid || 0}</span>`
+                : isStarting
+                ? `<span class="pill pill-sm pill-warning"><span class="dot dot-warning"></span>${esc(t("btn_starting"))}</span>`
                 : `<span class="pill pill-sm pill-neutral">${esc(t("status_stopped"))}</span>`
             }
           </div>
-          <button type="button" class="btn btn-sm ${st.running ? "btn-danger" : "btn-success"}" data-action="toggle-run">
-            ${esc(st.running ? t("btn_stop") : t("btn_launch"))}
+          <button type="button" class="btn btn-sm ${st.running ? "btn-danger" : isStarting ? "btn-secondary" : "btn-success"}" data-action="toggle-run" ${isStarting ? "disabled" : ""}>
+            ${esc(st.running ? t("btn_stop") : isStarting ? t("btn_starting") : t("btn_launch"))}
           </button>
         </div>
         <div class="profile-card-grid">
@@ -810,6 +817,9 @@
   }
 
   async function startProfile(id, name) {
+    if (state.startingIds.has(id)) return;
+    state.startingIds.add(id);
+    renderProfileList();
     try {
       const st = await api(`/api/v1/profiles/${encodeURIComponent(id)}/start`, {
         method: "POST",
@@ -823,6 +833,9 @@
         openAuditModal(`Launch Blocked — ${name}`, e.data.status.validation);
       }
       toast(e.message, true);
+    } finally {
+      state.startingIds.delete(id);
+      renderProfileList();
     }
   }
 

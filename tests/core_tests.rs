@@ -254,6 +254,7 @@ async fn test_launcher_purity_and_automation_guard() {
             &SessionStatus {
                 profile_id: cfg.profile_id.clone(),
                 running: true,
+                starting: false,
                 pid: Some(1234),
                 started_at: String::new(),
                 proxy_bridge_addr: String::new(),
@@ -770,4 +771,70 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
         "expected diverse browser builds across 12 profiles, got {:?}",
         distinct_versions
     );
+}
+
+#[tokio::test]
+async fn test_launch_lock_prevents_concurrent_duplicate_start() {
+    let tmp = tempdir().unwrap();
+    let data_dir = tmp.path().to_path_buf();
+    let adapter: Arc<dyn kuromask::platform::PlatformAdapter> = Arc::from(new_adapter());
+    let app_cfg = Arc::new(RwLock::new(AppConfig::default_with_dir(data_dir.clone())));
+    let store = Arc::new(Store::new(data_dir.clone()).unwrap());
+    let ext_mgr = Arc::new(ExtensionManager::new(data_dir.clone()).unwrap());
+    let fp_reg = Arc::new(Registry::new(None, None).unwrap());
+    let rt_mgr = Arc::new(RuntimeManager::new(
+        Arc::clone(&app_cfg),
+        Arc::clone(&adapter),
+        Arc::clone(&store),
+        Arc::clone(&ext_mgr),
+    ));
+
+    // Point profile to a blackhole local port so start() stays inside preflight/bridge long enough for a second call to collide
+    let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hang_port = ln.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        if let Ok((_s, _)) = ln.accept().await {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    });
+
+    let mut cfg = fp_reg
+        .generate("preset_pool", &GenerateOptions::default())
+        .await
+        .unwrap();
+    cfg.network_and_proxy.proxy.enabled = true;
+    cfg.network_and_proxy.proxy.protocol = "ssh".into();
+    cfg.network_and_proxy.proxy.host = "127.0.0.1".into();
+    cfg.network_and_proxy.proxy.port = hang_port;
+    cfg.network_and_proxy.proxy.username = "root".into();
+    cfg.network_and_proxy.proxy.password = "secret".into();
+    cfg.network_and_proxy.ip_preflight.enabled = false;
+    let created = store.create(&cfg).unwrap();
+
+    let rt1 = Arc::clone(&rt_mgr);
+    let pid1 = created.profile_id.clone();
+    let t1 = tokio::spawn(async move {
+        rt1.start(&pid1, kuromask::runtime::StartOptions { skip_preflight: true }).await
+    });
+
+    // Wait briefly until first start acquires the launch lock
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    assert!(rt_mgr.status(&created.profile_id).starting);
+
+    // Second concurrent start MUST be rejected immediately by the launch lock
+    let second = rt_mgr
+        .start(
+            &created.profile_id,
+            kuromask::runtime::StartOptions { skip_preflight: true },
+        )
+        .await;
+    assert!(second.is_err());
+    let err_msg = second.unwrap_err().0;
+    assert!(
+        err_msg.contains("already starting"),
+        "expected launch lock error, got: {}",
+        err_msg
+    );
+
+    t1.abort();
 }

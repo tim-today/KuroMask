@@ -1136,7 +1136,7 @@ async fn handle_start_profile(
         Err((msg, status)) => {
             let code = if msg.contains("not found") {
                 StatusCode::NOT_FOUND
-            } else if msg.contains("already running") {
+            } else if msg.contains("already running") || msg.contains("already starting") {
                 StatusCode::CONFLICT
             } else if status
                 .as_ref()

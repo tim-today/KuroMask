@@ -112,19 +112,22 @@ async fn handle_client(
     upstream: Arc<ProxyConfig>,
     ssh_pool: Option<Arc<SshTunnelPool>>,
 ) -> Result<()> {
+    let _ = stream.set_nodelay(true);
+    let peer_port = stream.peer_addr().map(|a| a.port()).unwrap_or(54321);
     let mut peek = [0u8; 1];
     if stream.peek(&mut peek).await? == 0 {
         return Ok(());
     }
     if peek[0] == 0x05 {
-        handle_local_socks5(stream, &upstream, ssh_pool.as_deref()).await
+        handle_local_socks5(stream, peer_port, &upstream, ssh_pool.as_deref()).await
     } else {
-        handle_local_http(stream, &upstream, ssh_pool.as_deref()).await
+        handle_local_http(stream, peer_port, &upstream, ssh_pool.as_deref()).await
     }
 }
 
 async fn handle_local_socks5(
     mut client: TcpStream,
+    peer_port: u16,
     upstream: &ProxyConfig,
     ssh_pool: Option<&SshTunnelPool>,
 ) -> Result<()> {
@@ -173,7 +176,7 @@ async fn handle_local_socks5(
     };
     let target_port = client.read_u16().await?;
 
-    let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &target_host, target_port).await {
+    let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &target_host, target_port, peer_port).await {
         Ok(s) => s,
         Err(_) => {
             let _ = client
@@ -192,6 +195,7 @@ async fn handle_local_socks5(
 
 async fn handle_local_http(
     client: TcpStream,
+    peer_port: u16,
     upstream: &ProxyConfig,
     ssh_pool: Option<&SshTunnelPool>,
 ) -> Result<()> {
@@ -219,7 +223,7 @@ async fn handle_local_http(
 
     if method.eq_ignore_ascii_case("CONNECT") {
         let (host, port) = split_host_port(target, 443)?;
-        let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &host, port).await {
+        let mut up_stream = match dial_upstream_with_ssh(upstream, ssh_pool, &host, port, peer_port).await {
             Ok(s) => s,
             Err(_) => {
                 let mut c = reader.into_inner();
@@ -241,7 +245,7 @@ async fn handle_local_http(
         .ok_or_else(|| anyhow!("missing host"))?
         .to_string();
     let port = parsed_url.port_or_known_default().unwrap_or(80);
-    let mut up_stream = dial_upstream_with_ssh(upstream, ssh_pool, &host, port).await?;
+    let mut up_stream = dial_upstream_with_ssh(upstream, ssh_pool, &host, port, peer_port).await?;
 
     let path_q = match parsed_url.query() {
         Some(q) => format!("{}?{}", parsed_url.path(), q),
@@ -271,7 +275,7 @@ pub async fn dial_upstream(
     target_host: &str,
     target_port: u16,
 ) -> Result<Box<dyn AsyncStream>> {
-    dial_upstream_with_ssh(px, None, target_host, target_port).await
+    dial_upstream_with_ssh(px, None, target_host, target_port, 54321).await
 }
 
 async fn dial_upstream_with_ssh(
@@ -279,19 +283,23 @@ async fn dial_upstream_with_ssh(
     ssh_pool: Option<&SshTunnelPool>,
     target_host: &str,
     target_port: u16,
+    originator_port: u16,
 ) -> Result<Box<dyn AsyncStream>> {
     if !px.enabled || px.protocol.is_empty() || px.protocol.eq_ignore_ascii_case("direct") {
         let s = TcpStream::connect((target_host, target_port)).await?;
+        let _ = s.set_nodelay(true);
         return Ok(Box::new(s));
     }
 
     match px.protocol.to_ascii_lowercase().as_str() {
         "ssh" => {
             if let Some(pool) = ssh_pool {
-                pool.open_direct_tcpip(target_host, target_port).await
+                pool.open_direct_tcpip(target_host, target_port, originator_port)
+                    .await
             } else {
                 let pool = SshTunnelPool::new(px.clone());
-                pool.open_direct_tcpip(target_host, target_port).await
+                pool.open_direct_tcpip(target_host, target_port, originator_port)
+                    .await
             }
         }
         "socks5" => {

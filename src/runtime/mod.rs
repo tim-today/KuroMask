@@ -10,7 +10,7 @@ use crate::storage::Store;
 use anyhow::{anyhow, Result};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, RwLock};
@@ -26,6 +26,8 @@ pub struct StartOptions {
 pub struct SessionStatus {
     pub profile_id: String,
     pub running: bool,
+    #[serde(default)]
+    pub starting: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -59,6 +61,21 @@ pub struct RuntimeManager {
     store: Arc<Store>,
     ext_mgr: Arc<ExtensionManager>,
     sessions: Arc<RwLock<HashMap<String, RunningSession>>>,
+    starting: Arc<RwLock<HashSet<String>>>,
+}
+
+/// RAII 启动过程锁：确保同一 Profile 在异步预检/建桥/拉起浏览器期间绝不重入，退出作用域自动解锁。
+struct StartingGuard {
+    starting: Arc<RwLock<HashSet<String>>>,
+    profile_id: String,
+}
+
+impl Drop for StartingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.starting.write() {
+            set.remove(&self.profile_id);
+        }
+    }
 }
 
 impl RuntimeManager {
@@ -74,6 +91,7 @@ impl RuntimeManager {
             store,
             ext_mgr,
             sessions: Arc::new(RwLock::new(HashMap::new())),
+            starting: Arc::new(RwLock::new(HashSet::new())),
         }
     }
 
@@ -96,9 +114,22 @@ impl RuntimeManager {
         profile_id: &str,
         opts: StartOptions,
     ) -> Result<SessionStatus, (String, Option<SessionStatus>)> {
-        if self.sessions.read().unwrap().contains_key(profile_id) {
-            return Err(("profile is already running".to_string(), None));
+        // 原子获取单 Profile 启动过程锁，彻底杜绝并发双击或重复请求导致同一环境启动多个实例
+        {
+            let sessions = self.sessions.read().unwrap();
+            if sessions.contains_key(profile_id) {
+                return Err(("profile is already running".to_string(), None));
+            }
+            let mut starting = self.starting.write().unwrap();
+            if starting.contains(profile_id) {
+                return Err(("profile is already starting, please wait".to_string(), None));
+            }
+            starting.insert(profile_id.to_string());
         }
+        let _start_guard = StartingGuard {
+            starting: Arc::clone(&self.starting),
+            profile_id: profile_id.to_string(),
+        };
 
         let mut cfg = self
             .store
@@ -205,6 +236,7 @@ impl RuntimeManager {
             let fail_st = SessionStatus {
                 profile_id: profile_id.to_string(),
                 running: false,
+                starting: false,
                 pid: None,
                 started_at: String::new(),
                 proxy_bridge_addr: String::new(),
@@ -258,6 +290,7 @@ impl RuntimeManager {
         let status = SessionStatus {
             profile_id: profile_id.to_string(),
             running: true,
+            starting: false,
             pid: Some(pid),
             started_at: Local::now().to_rfc3339(),
             proxy_bridge_addr: bridge_addr,
@@ -337,9 +370,11 @@ impl RuntimeManager {
         if let Some(s) = self.sessions.read().unwrap().get(profile_id) {
             return s.status.clone();
         }
+        let is_starting = self.starting.read().unwrap().contains(profile_id);
         SessionStatus {
             profile_id: profile_id.to_string(),
             running: false,
+            starting: is_starting,
             pid: None,
             started_at: String::new(),
             proxy_bridge_addr: String::new(),
