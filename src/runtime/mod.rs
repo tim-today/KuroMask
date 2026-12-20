@@ -271,7 +271,7 @@ impl RuntimeManager {
         // 7.5 将目标语言写入 Default/Preferences（确保未打补丁的原生 Chromium 也立即生效 Accept-Language / navigator.languages）
         let _ = launcher::sync_chromium_preferences_locale(&ud_dir, &cfg);
 
-        // 8. 跨平台子进程组拉起（macOS 同步注入 -AppleLanguages 解决 Cocoa 忽略 --lang 问题）
+        // 8. 跨平台子进程组拉起（通过环境变量与 Local State 同步语言，绝不追加位置参数防止误开 URL）
         let mut cmd = Command::new(&chromium_bin);
         cmd.args(&plan.args);
         self.adapter.apply_locale_launch_args(

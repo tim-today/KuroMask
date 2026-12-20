@@ -286,7 +286,21 @@ async fn test_launcher_purity_and_automation_guard() {
         .iter()
         .any(|a| a == "--remote-debugging-address=127.0.0.1"));
 
-    // Verify Default/Preferences locale sync preserves existing keys and writes ja-JP
+    // Verify locale launch args never inject stray positional URL arguments like "(en-US)"
+    let adapter = new_adapter();
+    let mut probe_cmd = std::process::Command::new("chromium");
+    adapter.apply_locale_launch_args(&mut probe_cmd, "en-US");
+    let extra_args: Vec<String> = probe_cmd
+        .get_args()
+        .map(|s| s.to_string_lossy().to_string())
+        .collect();
+    assert!(
+        extra_args.is_empty(),
+        "apply_locale_launch_args must not inject positional args that Chromium opens as URLs: {:?}",
+        extra_args
+    );
+
+    // Verify Default/Preferences & Local State locale sync preserves existing keys and writes ja-JP
     let tmp = tempdir().unwrap();
     let def_dir = tmp.path().join("Default");
     std::fs::create_dir_all(&def_dir).unwrap();

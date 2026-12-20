@@ -94,16 +94,17 @@ impl PlatformAdapter for DarwinAdapter {
         }
     }
 
-    /// macOS 下 Chromium 的 Cocoa UI 忽略 --lang，必须传入 -AppleLanguages (<locale>) 与 LANG 环境变量才能强制切换界面语言。
+    /// macOS 下通过 LANG / LC_ALL / LANGUAGE 环境变量传递语言（配合 --lang 与 Local State intl.app_locale），
+    /// 严禁传入 `-AppleLanguages (en-US)` 命令行参数，否则 Chromium 会把 `(en-US)` 解析为启动 URL 打开 `http://(en-us)/`。
     fn apply_locale_launch_args(&self, cmd: &mut Command, locale: &str) {
         let loc = locale.trim();
         if loc.is_empty() {
             return;
         }
-        cmd.arg("-AppleLanguages").arg(format!("({})", loc));
         let posix_loc = format!("{}.UTF-8", loc.replace('-', "_"));
         cmd.env("LANG", &posix_loc);
         cmd.env("LC_ALL", &posix_loc);
+        cmd.env("LANGUAGE", loc);
     }
 }
 

@@ -175,5 +175,29 @@ pub fn sync_chromium_preferences_locale(user_data_dir: &Path, cfg: &ProfileConfi
     let tmp = prefs_path.with_extension("tmp");
     fs::write(&tmp, serde_json::to_string_pretty(&Value::Object(root))?)?;
     fs::rename(&tmp, &prefs_path)?;
+
+    // 3. 增量写入 <user_data_dir>/Local State 的 intl.app_locale（避免使用 -AppleLanguages 导致 Chromium 打开 http://(en-us)/）
+    let app_locale = lt.intl_locale.trim();
+    if !app_locale.is_empty() {
+        let local_state_path = user_data_dir.join("Local State");
+        let mut ls_root: Map<String, Value> = if local_state_path.is_file() {
+            fs::read_to_string(&local_state_path)
+                .ok()
+                .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default()
+        } else {
+            Map::new()
+        };
+        let intl_ls = ls_root
+            .entry("intl".to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(m) = intl_ls.as_object_mut() {
+            m.insert("app_locale".to_string(), Value::String(app_locale.to_string()));
+        }
+        let ls_tmp = local_state_path.with_extension("tmp");
+        fs::write(&ls_tmp, serde_json::to_string_pretty(&Value::Object(ls_root))?)?;
+        fs::rename(&ls_tmp, &local_state_path)?;
+    }
     Ok(())
 }
