@@ -797,11 +797,17 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
             },
         );
         assert!(!rep.blocked, "diversified profile blocked: {:?}", rep.issues);
+        assert!(
+            p.os_and_ua.browser_version.starts_with("134.0.6998."),
+            "expected same-major Chrome 134 build to prevent version-lie, got {}",
+            p.os_and_ua.browser_version
+        );
+        assert!(p.os_and_ua.user_agent.contains("Chrome/134.0.0.0"));
         distinct_versions.insert(p.os_and_ua.browser_version.clone());
     }
     assert!(
         distinct_versions.len() >= 3,
-        "expected diverse browser builds across 12 profiles, got {:?}",
+        "expected diverse Chrome 134 patch builds across 12 profiles, got {:?}",
         distinct_versions
     );
 }

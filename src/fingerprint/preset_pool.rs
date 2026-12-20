@@ -8,74 +8,48 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// 真实 Chrome Stable 正式发布构建池（131~134），兼顾多环境版本防关联与内核特性一致。
-const CHROME_STABLE_BUILDS: &[(&str, &str)] = &[
-    ("131", "131.0.6778.85"),
-    ("131", "131.0.6778.108"),
-    ("131", "131.0.6778.139"),
-    ("131", "131.0.6778.140"),
-    ("131", "131.0.6778.204"),
-    ("131", "131.0.6778.264"),
-    ("132", "132.0.6834.83"),
-    ("132", "132.0.6834.110"),
-    ("132", "132.0.6834.159"),
-    ("132", "132.0.6834.196"),
-    ("133", "133.0.6943.53"),
-    ("133", "133.0.6943.98"),
-    ("133", "133.0.6943.126"),
-    ("133", "133.0.6943.141"),
-    ("134", "134.0.6998.35"),
-    ("134", "134.0.6998.88"),
-    ("134", "134.0.6998.117"),
-    ("134", "134.0.6998.165"),
+/// 真实 Chrome 134 Stable 正式发布构建池：
+/// 主版本严格对齐实际运行的 Chromium 134 内核（杜绝高敏 JS/CSS Feature Detection 检测跨大版本 Version Lie），
+/// 同时在同主版本真实补丁号间差异化，消除多环境完全一致。
+const CHROME_134_STABLE_BUILDS: &[&str] = &[
+    "134.0.6998.35",
+    "134.0.6998.45",
+    "134.0.6998.88",
+    "134.0.6998.89",
+    "134.0.6998.117",
+    "134.0.6998.118",
+    "134.0.6998.165",
+    "134.0.6998.166",
+    "134.0.6998.177",
+    "134.0.6998.204",
 ];
 
-/// 按 Chromium 官方 GREASE 算法与真实 Chrome Stable 版本，为每个新建/克隆环境生成差异化且严格自洽的浏览器版本、Brands 排列与 OS 补丁版本。
+/// 按 Chromium 134 官方 GREASE 算法（seed=134 -> Chromium / Not:A-Brand v24 / Google Chrome）与真实 Chrome 134 补丁构建池，
+/// 为每个新建/克隆环境生成与真实内核完全一致且彼此差异化的浏览器版本与 OS 补丁版本。
 pub fn diversify_browser_identity(cfg: &mut ProfileConfig) {
     let mut rng = rand::thread_rng();
-    let (major, full_ver) = CHROME_STABLE_BUILDS[rng.gen_range(0..CHROME_STABLE_BUILDS.len())];
-
-    let (grease_brand, grease_ver, order_idx): (&str, &str, usize) = match major {
-        "131" => {
-            if rng.gen_bool(0.5) {
-                ("Not_A Brand", "24", 0)
-            } else {
-                ("Not?A_Brand", "99", 1)
-            }
-        }
-        "132" => ("Not A(Brand", "8", 2),
-        "133" => ("Not(A:Brand", "99", 3),
-        _ => ("Not:A-Brand", "24", 4),
-    };
-    let grease_full = format!("{}.0.0.0", grease_ver);
+    let major = "134";
+    let full_ver = CHROME_134_STABLE_BUILDS[rng.gen_range(0..CHROME_134_STABLE_BUILDS.len())];
+    let grease_brand = "Not:A-Brand";
+    let grease_ver = "24";
+    let grease_full = "24.0.0.0";
 
     let mk = |b: &str, v: &str| BrandVersion {
         brand: b.to_string(),
         version: v.to_string(),
     };
 
-    let (brands, full_list) = match order_idx {
-        0 => (
-            vec![mk("Google Chrome", major), mk("Chromium", major), mk(grease_brand, grease_ver)],
-            vec![mk("Google Chrome", full_ver), mk("Chromium", full_ver), mk(grease_brand, &grease_full)],
-        ),
-        1 => (
-            vec![mk("Chromium", major), mk("Google Chrome", major), mk(grease_brand, grease_ver)],
-            vec![mk("Chromium", full_ver), mk("Google Chrome", full_ver), mk(grease_brand, &grease_full)],
-        ),
-        2 => (
-            vec![mk(grease_brand, grease_ver), mk("Chromium", major), mk("Google Chrome", major)],
-            vec![mk(grease_brand, &grease_full), mk("Chromium", full_ver), mk("Google Chrome", full_ver)],
-        ),
-        3 => (
-            vec![mk(grease_brand, grease_ver), mk("Google Chrome", major), mk("Chromium", major)],
-            vec![mk(grease_brand, &grease_full), mk("Google Chrome", full_ver), mk("Chromium", full_ver)],
-        ),
-        _ => (
-            vec![mk("Chromium", major), mk(grease_brand, grease_ver), mk("Google Chrome", major)],
-            vec![mk("Chromium", full_ver), mk(grease_brand, &grease_full), mk("Google Chrome", full_ver)],
-        ),
-    };
+    // Chromium 134 官方 GenerateBrandVersionList(seed=134) 精确输出顺序：{Chromium, Not:A-Brand, Google Chrome}
+    let brands = vec![
+        mk("Chromium", major),
+        mk(grease_brand, grease_ver),
+        mk("Google Chrome", major),
+    ];
+    let full_list = vec![
+        mk("Chromium", full_ver),
+        mk(grease_brand, grease_full),
+        mk("Google Chrome", full_ver),
+    ];
 
     cfg.os_and_ua.browser_version = full_ver.to_string();
     cfg.os_and_ua.client_hints.brands = brands;

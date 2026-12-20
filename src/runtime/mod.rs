@@ -4,7 +4,10 @@ pub mod launcher;
 use crate::config::AppConfig;
 use crate::extension::ExtensionManager;
 use crate::fingerprint::validator::{validate, Severity, ValidationContext, ValidationReport};
-use crate::platform::{locks::clean_chromium_locks, PlatformAdapter, ProcessHandle};
+use crate::platform::{
+    locks::{clean_chromium_locks, cleanup_orphan_chromium_for_user_data_dir},
+    PlatformAdapter, ProcessHandle,
+};
 use crate::proxy::{apply_preflight_to_profile, run_preflight, PreflightResult, ProxyBridge};
 use crate::storage::Store;
 use anyhow::{anyhow, Result};
@@ -254,10 +257,11 @@ impl RuntimeManager {
             ));
         }
 
-        // 7. 探测 Chromium 并清理残留单例锁文件
+        // 7. 探测 Chromium、清理残留孤立进程（防止 macOS 关窗残留复用失效代理端口）并清理单例锁文件
         let chromium_bin = self
             .resolve_chromium_path()
             .map_err(|e| (e.to_string(), None))?;
+        let _cleaned_orphans = cleanup_orphan_chromium_for_user_data_dir(&ud_dir);
         let cleaned_locks = if cfg.storage.clean_locks_on_start {
             clean_chromium_locks(&ud_dir).unwrap_or_default()
         } else {
