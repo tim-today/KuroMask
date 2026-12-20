@@ -68,6 +68,41 @@ pub fn run_native_gui(
         Locale::from_code(&cfg.locale)
     };
 
+    // macOS WKWebView 依赖原生 AppKit Edit 菜单路由 ⌘C/⌘V/⌘X/⌘A/⌘Z 快捷键，缺少时表单无法复制粘贴
+    #[cfg(target_os = "macos")]
+    let _macos_menu_bar = {
+        use tray_icon::menu::{Menu, PredefinedMenuItem, Submenu};
+        let app_menu = Submenu::new("KuroMask", true);
+        let _ = app_menu.append_items(&[
+            &PredefinedMenuItem::about(None, None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::hide(None),
+            &PredefinedMenuItem::hide_others(None),
+            &PredefinedMenuItem::show_all(None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::quit(None),
+        ]);
+        let edit_menu = Submenu::new("Edit", true);
+        let _ = edit_menu.append_items(&[
+            &PredefinedMenuItem::undo(None),
+            &PredefinedMenuItem::redo(None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::cut(None),
+            &PredefinedMenuItem::copy(None),
+            &PredefinedMenuItem::paste(None),
+            &PredefinedMenuItem::select_all(None),
+        ]);
+        let window_menu = Submenu::new("Window", true);
+        let _ = window_menu.append_items(&[
+            &PredefinedMenuItem::minimize(None),
+            &PredefinedMenuItem::close_window(None),
+        ]);
+        let menu_bar = Menu::new();
+        let _ = menu_bar.append_items(&[&app_menu, &edit_menu, &window_menu]);
+        menu_bar.init_for_nsapp();
+        menu_bar
+    };
+
     let mut tray = TrayController::try_new(initial_locale);
     let menu_proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(move |ev: MenuEvent| {
@@ -121,6 +156,8 @@ pub fn run_native_gui(
     let _webview = builder.build(&window)?;
 
     let _keep_proxy = proxy;
+    #[cfg(target_os = "macos")]
+    let _keep_menu = _macos_menu_bar;
     let rt_mgr = Arc::clone(&state.rt_mgr);
     let _keep_rt = tokio_rt;
 

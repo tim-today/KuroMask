@@ -65,10 +65,12 @@ html, body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  -webkit-user-select: none;
   user-select: none;
 }
 
-input, textarea, select, code, .selectable {
+input, textarea, select, code, .selectable, .insp-val, .info-box-mono {
+  -webkit-user-select: text;
   user-select: text;
 }
 
