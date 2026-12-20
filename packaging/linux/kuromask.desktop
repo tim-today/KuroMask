@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=KuroMask
-Comment=Multi-Fingerprint Anti-Association Browser Studio
+Comment=Local-first multi-fingerprint, multi-profile isolated browser studio
 Exec=kuromask
 Icon=kuromask
 Terminal=false

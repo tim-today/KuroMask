@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="assets/icons/app_icon.png" alt="KuroMask Logo" width="128" height="128" />
+  <img src="assets/icons/app_icon.png" alt="KuroMask" width="88" height="88" />
 </p>
 
 <h1 align="center">KuroMask</h1>
 
 <p align="center">
-  <strong>跨平台多指纹、多 Profile 防关联浏览器工作台</strong><br />
-  Rust 原生桌面应用 · 纯本地优先 · 零云端依赖 · 零 MITM 原生 TLS · 一键快速切换
+  <strong>纯本地多指纹、多 Profile 防关联浏览器工作台</strong><br />
+  强隔离独立环境 · 零 MITM 原生 TLS · 一键快速切换
 </p>
 
 <p align="center">
@@ -15,72 +15,92 @@
   <a href="README.ja-JP.md">日本語</a>
 </p>
 
----
-
-## 界面预览与视觉图标
+<p align="center">
+  <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
+  <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
+</p>
 
 <p align="center">
   <img src="assets/images/gui-preview.png" alt="KuroMask 桌面工作台预览" width="100%" />
 </p>
 
-| 应用图标 (`512×512` / `.ico` / `.icns`) | 系统托盘 / 菜单栏图标 (`44×44`) |
-| :---: | :---: |
-| <img src="assets/icons/app_icon.png" width="72" alt="应用图标" /> | <img src="assets/icons/tray_icon.png" width="44" alt="托盘图标" /> |
-
 ---
 
 ## 核心特性
 
-- **原生桌面应用交付（macOS `.app` / Windows `.exe` / Linux）+ 系统托盘**
-  - 基于 Rust 原生桌面 WebView（`tao` + `wry`）与 **100% 离线内嵌 Stitch 三栏 Master-Detail 暗黑工作台**（零外部 CDN，国内离线秒开），内置 **4 格 KPI 仪表条**、**左侧快速切换与运行态会话栏**、可扫描环境卡片列表、右侧 **`392px` 环境指纹检视器**（`指纹向量` / `网络路由` / `诊断工具`）以及**原生系统托盘/菜单栏图标**。
-  - macOS 打包为双击直启的 `KuroMask.app` / `.dmg`（单二进制约 7.7MB），Windows 打包为无黑框终端的原生 GUI `KuroMask.exe`。
-  - 默认启动为 **English (`en-US`)**，右上角一键实时切换 **简体中文 (`zh-CN`)** 与 **日本語 (`ja-JP`)**。
-- **全维度指纹检视器、6 标签页精细编辑与多语言真实生效**
-  - 点击任意环境卡片即可在右侧检视器实时查看完整指纹向量（运行时、屏幕/可用区/初始窗口/DPR、GPU 渲染器、Client Hints、确定性 Seed、User-Agent、WebGPU/Canvas/Audio、字体与宿主机 CJK、Accept-Language/Geo/WebRTC 与出口代理路由）。
-  - 新建与编辑环境共用 **6 标签页完整编辑器**（基础与代理 / 系统与 UA / 硬件与屏幕 / 图形·音频·字体 / 语言·地理·WebRTC / 原始 JSON），支持随时通过 `preset_pool`、`BrowserForge`、`fpgen` 生成并带出全部属性自由微调。
-  - **浏览器默认语言精准生效**：启动前同步写入 Chromium `Preferences` 语言配置并在 macOS 注入 `-AppleLanguages`，确保设置 `ja-JP` / `en-US` / `zh-CN` 后浏览器界面与网页语言严格对齐。
-  - **开箱内置指引**：设置面板支持原生文件浏览、自动探测 Chromium 并附官方文档与下载链接；L2 自动化面板内置 `Patchright` / `nodriver` / `Zendriver` / `CDP` 参考文档与本地 API 调用示例。
-- **真实指纹双引擎 + `R01`~`R16` 一致性自检守卫**
-  - 内置真实设备采集预设池，并支持通过子进程或本地回环 HTTP API 对接 **`BrowserForge` / `fpgen`**。
-  - 每个环境绑定全局唯一的确定性 `fingerprint_seed`，克隆自动重算 Seed 并隔离独立 `--user-data-dir`。
-  - 创建、修改与启动前自动执行 16 条防关联一致性与常见度强校验，明显矛盾组合直接阻断启动。
-- **零 MITM 本地透明认证代理桥 & 出口 IP / 时区预检**
-  - 内置 Tokio 异步透明转发桥（仅绑定 `127.0.0.1:<port>`），支持带账密认证的 **HTTP / HTTPS / SOCKS5（RFC 1928/1929）** 与远端 DNS（`ATYP=0x03`）。
-  - **严禁 TLS MITM**：完整保留 Chromium 原生 BoringSSL TLS（JA3/JA4）与 HTTP/2 帧指纹。
-  - 启动前探测出口 IP 归属地，强对齐 IANA 时区（Windows 通过 `--timezone` ICU 补丁接管）、`Accept-Language`、`navigator.languages`、Geolocation 与 WebRTC 出口 IP。
-- **内置翻译扩展 & 纯净手工默认策略**
-  - 开箱内置轻量 Manifest V3 翻译扩展（按 Profile 差异化配置与防探测）。
-  - **L2 页面自动化默认关闭**（严禁挂载 `--remote-debugging-port` 或任何自动化标志）；仅显式开启时按需调用 **`Patchright` / `nodriver` / `Zendriver`**。
-- **100% 本地存储、备份与回环 REST API**
-  - 支持防 Zip-Slip 的 ZIP 备份导入导出、**Cookie-Editor JSON ↔ Netscape `cookies.txt`** 双向导入导出，并在后台暴露仅监听 `127.0.0.1:17980` 的 L1 REST API。
+- **多环境强隔离**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储，支持多开并行与快速分组切换。
+- **全维度指纹检视与编辑**：直观查看并自定义系统、UA、Client Hints、CPU/内存、分辨率与 DPR、WebGL/WebGPU、Canvas、Audio、字体、语言、时区、地理位置及 WebRTC；支持内置真机预设与 `BrowserForge` / `fpgen` 生成，并自动执行一致性校验。
+- **零 MITM 认证代理桥**：内置本地代理转发桥，支持带账密认证的 **HTTP / HTTPS / SOCKS5**（含远端 DNS），全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
+- **出口 IP、时区与语言对齐**：一键预检出口 IP 并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
+- **100% 本地优先与便携备份**：所有配置、代理与 Cookies 仅保存在本地。支持 ZIP 环境备份导入导出、Cookie-Editor JSON / Netscape `cookies.txt` 互转、内置轻量翻译扩展，以及按需开启的本地自动化接口（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
+- **跨平台多语言桌面应用**：支持 macOS、Windows、Linux 原生运行，界面支持 **English**、**简体中文**、**日本語** 实时切换。
+
+---
+
+## 防关联一致性自检矩阵（`R01`~`R16`）
+
+每次创建、编辑与启动环境前均自动执行 16 项交叉校验，存在 **`BLOCK`** 级别冲突时自动阻断启动，防止指纹矛盾泄露：
+
+| 规则 | 校验维度 | 核心约束 | 级别 |
+| :--- | :--- | :--- | :--- |
+| `R01` | 系统 / UA / 平台 | `target_os`、`user_agent`、`navigator.platform` 与 `Sec-CH-UA-Platform` 强一致 | `BLOCK` |
+| `R02` | Client Hints 版本 | `brands` / `full_version_list` 主版本与 UA 中 `Chrome/<major>` 一致且 `mobile = false` | `BLOCK` |
+| `R03` | CPU 架构与 GPU 栈 | 禁止 macOS 出现 Direct3D 或 Windows 出现 Apple Metal；macOS ARM64 匹配 Apple GPU | `BLOCK` |
+| `R04` | WebGL ↔ WebGPU | 启用 WebGPU 时厂商与渲染后端与 WebGL 显卡家族保持一致 | `BLOCK` |
+| `R05` | 硬件边界 | `device_memory ∈ {0.25,0.5,1,2,4,8}`；macOS 桌面端 `max_touch_points = 0` | `BLOCK` |
+| `R06` | 屏幕与窗口几何 | `avail_left + avail_width <= width`、`avail_top + avail_height <= height`、`initial_window <= avail` | `BLOCK` |
+| `R07` | 缩放倍率 DPR | macOS 下出现非典型 Windows 缩放比（`1.25`/`1.5`/`1.75`）时告警 | `WARN` |
+| `R08` | Seed 唯一与 Worker 同步 | `fingerprint_seed` 全局唯一；Canvas 微扰要求开启 `sync_workers` 与 `sync_iframes` | `BLOCK` |
+| `R09` | 字体与宿主机 CJK | 字体包匹配目标系统，同时保留宿主机真实 CJK 回退字体避免中文/日文乱码 | `BLOCK` |
+| `R10` | 代理与零 MITM | 强制 `tls_mitm_forbidden = true`；启用代理时强制远端 DNS 与本地透明认证桥 | `BLOCK` |
+| `R11` | 出口 IP ↔ 时区 | 预检出口 IP 归属国家与配置的 IANA 时区保持合理一致 | `BLOCK` |
+| `R12` | Windows ICU 时区 | Windows 宿主机要求启用 `--timezone` ICU 接管，避免仅靠 `TZ` 环境变量失效 | `BLOCK` |
+| `R13` | WebRTC 防泄露 | 代理模式下强制 `disable_non_proxied_udp` / `proxy_only` 并对齐 ICE 公网 IP | `BLOCK` |
+| `R14` | 纯净手工模式守卫 | `automation.enabled = false` 时严禁携带 `--remote-debugging-*` 与 `--enable-automation` | `BLOCK` |
+| `R15` | 扩展防探测 | 挂载扩展时开启 `chrome-extension://` 网页探测防护 | `BLOCK`/`WARN` |
+| `R16` | 指纹常见度评分 | 极罕见组合（`< 0.15`）直接阻断，低于 `0.35` 给出风险提示 | `BLOCK`/`WARN` |
 
 ---
 
 ## 下载安装
 
-每次发布新版本标签（`v*`）时，GitHub Actions 会自动编译构建多平台安装包并上传至 **[Releases](https://github.com/tim-today/KuroMask/releases)**：
+前往 **[Releases](https://github.com/tim-today/KuroMask/releases)** 下载对应平台的桌面安装包：
 
-- **macOS (Apple Silicon `arm64`)**：`KuroMask-<ver>-macos-arm64.dmg` / `.zip`（内置 `KuroMask.app`）
-- **macOS (Intel `x64`)**：`KuroMask-<ver>-macos-x64.dmg` / `.zip`（内置 `KuroMask.app`）
-- **Windows 10/11 (`x64`)**：`KuroMask-<ver>-windows-x64.zip`（内置原生 GUI `KuroMask.exe`）
-- **Linux (`x64`)**：`KuroMask-<ver>-linux-x64.tar.gz`
+| 平台 | 架构 | 安装包 |
+| :--- | :--- | :--- |
+| **macOS** | Apple Silicon (`arm64`) | `KuroMask-<ver>-macos-arm64.dmg` / `.zip` |
+| **macOS** | Intel (`x86_64`) | `KuroMask-<ver>-macos-x64.dmg` / `.zip` |
+| **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
+| **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
+
+> **运行依赖**：需要本地安装 Chromium 或 Google Chrome（可在应用「设置」中自动探测或手动指定路径）。  
+> **macOS 提示**：开源未签名包首次打开如提示安全拦截，执行一次 `xattr -cr /Applications/KuroMask.app` 即可。
 
 ---
 
 ## 从源码构建
 
+需要 **Rust 1.90+**（Linux 需额外安装 `libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev`）。
+
 ```bash
-# 运行全量测试
+# 运行测试
 cargo test
 
-# 编译 Release 版本
+# 编译并启动桌面应用
 cargo build --release
+./target/release/kuromask
 
-# macOS 本地打包为双击可启动的 KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
+# 可选：本地打包 macOS KuroMask.app 与 DMG
+./scripts/package_macos_app.sh target/release/kuromask v1.0.0 dist 1
 
-# 可选：无头模式运行本地 L1 API 与内嵌 Studio Web UI
+# 可选：无头模式运行本地 API 与 Web 界面（127.0.0.1:17980）
 ./target/release/kuromask --headless
 ```
 
-更多技术细节请参阅 [docs/step1-architecture.md](docs/step1-architecture.md) 与 [chromium-patches/README.md](chromium-patches/README.md)。
+---
+
+## 开源协议
+
+[MIT](LICENSE)
