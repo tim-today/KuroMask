@@ -136,12 +136,15 @@
       wiz_step2: "2. Configure & Deploy",
       wiz_step3: "3. Verify & Apply",
       wiz_installed_title: "Detected Supported Proxies on Server",
-      wiz_no_installed: "No existing HTTP / SOCKS5 proxy services detected on this server.",
-      wiz_dup_warn: "Existing supported proxy detected on this server — reuse it directly to avoid deploying duplicate services.",
+      wiz_no_installed: "No reusable HTTPS or SOCKS5 proxy detected.",
+      wiz_dup_warn: "Reuse an active HTTPS proxy if available. To keep an existing HTTP proxy, deploy HTTPS on a separate port.",
+      wiz_add_https: "Keep existing services and set up HTTPS on a new port",
+      wiz_https: "HTTPS · GOST (TLS, recommended)",
+      wiz_save_hint: "Save the profile and restart any running browser to use the new proxy.",
       wiz_force_new: "I understand a proxy already exists on this server and still want to create another port",
       wiz_free_ports: "Verified Free Ports on Server (click to select)",
-      ssh_deploy_title: "SSH Remote HTTP / SOCKS5 Proxy Wizard (Recommended)",
-      ssh_deploy_desc: "Auto-scans free ports, deploys TLS HTTPS / HTTP / SOCKS5 proxy with 60s healthcheck watchdog & auto-start on reboot (systemd or cron), and supports clean one-click uninstall.",
+      ssh_deploy_title: "SSH proxy wizard · HTTPS recommended",
+      ssh_deploy_desc: "Deploy GOST over TLS on a free port. HTTPS deployment stops if GOST is unavailable. You can also select SOCKS5.",
       ssh_key_label: "SSH Private Key Path (Optional)",
       ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519.",
     },
@@ -279,12 +282,15 @@
       wiz_step2: "2. 配置与部署",
       wiz_step3: "3. 验证并回填",
       wiz_installed_title: "服务器上已检测到的可用代理服务",
-      wiz_no_installed: "当前服务器未检测到已运行的 HTTP / SOCKS5 代理服务，可直接新建。",
-      wiz_dup_warn: "检测到该服务器已存在可用的代理服务，建议直接点击「直接复用并回填」，避免同一台服务器重复创建多个代理。",
+      wiz_no_installed: "未检测到可复用的 HTTPS 或 SOCKS5 代理。",
+      wiz_dup_warn: "优先复用运行中的 HTTPS 代理。若只有 HTTP 代理，可保留原服务，在独立端口部署 HTTPS。",
+      wiz_add_https: "保留原服务，另建 HTTPS 代理",
+      wiz_https: "HTTPS · GOST（TLS 加密，推荐）",
+      wiz_save_hint: "回填后请保存配置。已运行的环境需要重启浏览器才能使用新代理。",
       wiz_force_new: "我已知晓该服务器已有代理服务，仍需额外创建一个独立端口",
       wiz_free_ports: "远端确认未被占用的空闲端口（点击一键填入）",
-      ssh_deploy_title: "SSH 远端 HTTP / SOCKS5 代理向导（推荐，告别 HTTPS 降级提示）",
-      ssh_deploy_desc: "自动探测空闲端口，部署带 60 秒健康巡检保活与开机自启（systemd+watchdog / cron+keepalive）的加密代理，除非卸载始终在线，支持一键彻底清理。",
+      ssh_deploy_title: "SSH 代理部署向导（推荐 HTTPS）",
+      ssh_deploy_desc: "默认在空闲端口部署 GOST 加密代理。若无法安装 GOST，HTTPS 部署会停止。也可手动选择 SOCKS5。",
       ssh_key_label: "SSH 私钥文件路径（可选）",
       ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。",
     },
@@ -422,12 +428,15 @@
       wiz_step2: "2. 設定と構築",
       wiz_step3: "3. 確認と反映",
       wiz_installed_title: "サーバーで検出された対応プロキシ",
-      wiz_no_installed: "このサーバーには既存の HTTP / SOCKS5 プロキシは見つかりませんでした。",
-      wiz_dup_warn: "既存のプロキシサービスが検出されました。重複作成を避けるため再利用を推奨します。",
+      wiz_no_installed: "再利用できる HTTPS または SOCKS5 プロキシはありません。",
+      wiz_dup_warn: "稼働中の HTTPS を優先して再利用してください。既存の HTTP を残して別ポートに HTTPS を追加できます。",
+      wiz_add_https: "既存のサービスを残して別ポートに HTTPS を設定",
+      wiz_https: "HTTPS · GOST（TLS 暗号化、推奨）",
+      wiz_save_hint: "反映後に設定を保存し、起動中のブラウザーを再起動してください。",
       wiz_force_new: "既存プロキシがあることを理解した上で追加ポートを作成する",
       wiz_free_ports: "検出された未使用ポート（クリックで選択）",
-      ssh_deploy_title: "SSH リモート HTTP / SOCKS5 プロキシウィザード（推奨）",
-      ssh_deploy_desc: "空きポート自動検出・60秒死活監視＆再起動時自動起動（systemd+watchdog / cron+keepalive）付きで構築し、ワンクリック削除にも対応します。",
+      ssh_deploy_title: "SSH プロキシ構築（HTTPS 推奨）",
+      ssh_deploy_desc: "空きポートに GOST を構築します。GOST を導入できない場合は HTTPS の構築を停止します。SOCKS5 も選べます。",
       ssh_key_label: "SSH 秘密鍵パス（任意）",
       ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。",
     }
@@ -1106,10 +1115,14 @@
     }
   }
 
+  function canReuseSshProxy(item) {
+    return item.active && (item.protocol === "https" || item.protocol === "socks5");
+  }
+
   function buildReusedProxyConfig(host, item) {
     return {
       enabled: true,
-      protocol: item.protocol || "http",
+      protocol: item.protocol,
       host: host,
       port: item.port,
       username: item.username || "",
@@ -1137,7 +1150,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ssh: sshProxy }),
       });
-      const list = res.installed_proxies || [];
+      const list = (res.installed_proxies || []).filter(canReuseSshProxy);
       if (list.length === 0) {
         boxEl.innerHTML = `<div class="proxy-test-result ok">✓ ${esc(t("wiz_no_installed"))} ${res.suggested_ports?.length ? "(Free ports: " + esc(res.suggested_ports.join(", ")) + ")" : ""}</div>`;
       } else {
@@ -1162,7 +1175,7 @@
         boxEl.querySelectorAll("[data-quick-reuse]").forEach((b) => {
           b.addEventListener("click", () => {
             const it = list[Number(b.getAttribute("data-quick-reuse"))];
-            if (it && typeof onReuse === "function") {
+            if (it && canReuseSshProxy(it) && typeof onReuse === "function") {
               onReuse(buildReusedProxyConfig(sshProxy.host, it), it);
             }
           });
@@ -1264,7 +1277,7 @@
                     <span class="text-muted">${esc(it.engine)} · ${esc(it.service_manager)}${it.username ? " · " + esc(it.username) : ""}</span>
                   </div>
                   <div class="form-row-inline" style="gap:6px;flex-shrink:0;">
-                    <button type="button" class="btn btn-sm btn-primary" data-wiz-reuse="${idx}">${esc(t("btn_ssh_reuse"))}</button>
+                    <button type="button" class="btn btn-sm btn-primary" data-wiz-reuse="${idx}" ${canReuseSshProxy(it) ? "" : "disabled"}>${esc(t("btn_ssh_reuse"))}</button>
                     ${
                       it.kuromask_managed
                         ? `<button type="button" class="btn btn-sm btn-danger" data-wiz-uninst="${it.port}" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall"))}</button>`
@@ -1284,6 +1297,9 @@
               <button type="button" class="btn btn-sm btn-secondary" id="wiz-rescan" ${wiz.scanning ? "disabled" : ""}>${esc(t("btn_ssh_rescan"))}</button>
             </div>
             ${dupBanner}
+            ${hasActiveExisting && !instList.some(canReuseSshProxy) && !wiz.forceNew && !wiz.deployRes
+              ? `<button type="button" class="btn btn-sm btn-secondary" id="wiz-add-https" ${wiz.deploying || wiz.uninstalling ? "disabled" : ""}>${esc(t("wiz_add_https"))}</button>`
+              : ""}
             <div>
               <div class="wiz-section-title" style="margin-bottom:6px;">
                 <span>${esc(t("wiz_installed_title"))} (${instList.length})</span>
@@ -1310,9 +1326,8 @@
           <div class="form-grid">
             <div class="form-field">
               <label class="form-label">Target Proxy Protocol</label>
-              <select class="form-select" id="wiz-proto">
-                <option value="https" ${wiz.targetProto === "https" ? "selected" : ""}>HTTPS Proxy (TLS Encrypted · Recommended)</option>
-                <option value="http" ${wiz.targetProto === "http" ? "selected" : ""}>HTTP Proxy (Cleartext)</option>
+              <select class="form-select" id="wiz-proto" ${wiz.deploying ? "disabled" : ""}>
+                <option value="https" ${wiz.targetProto === "https" ? "selected" : ""}>${esc(t("wiz_https"))}</option>
                 <option value="socks5" ${wiz.targetProto === "socks5" ? "selected" : ""}>SOCKS5 Proxy</option>
               </select>
             </div>
@@ -1335,7 +1350,7 @@
               : ""
           }
           <div class="form-row-inline" style="justify-content:flex-end;">
-            <button type="button" class="btn btn-primary" id="wiz-deploy-btn" ${wiz.deploying || wiz.scanning || deployBlockedByDup ? "disabled" : ""}>
+            <button type="button" class="btn btn-primary" id="wiz-deploy-btn" ${wiz.deploying || wiz.scanning || wiz.uninstalling || deployBlockedByDup ? "disabled" : ""}>
               ${esc(wiz.deploying ? t("btn_ssh_deploying") : t("btn_ssh_deploy_now"))}
             </button>
           </div>
@@ -1363,6 +1378,7 @@
             </div>
             <div class="info-box-mono">${esc(dp.protocol.toUpperCase())}://${esc(dp.username)}:${esc(dp.password)}@${esc(dp.host)}:${esc(dp.port)}</div>
             ${pfBanner}
+            <div class="text-muted">${esc(t("wiz_save_hint"))}</div>
             <div class="form-row-inline" style="justify-content:flex-end;flex-wrap:wrap;">
               <button type="button" class="btn btn-sm btn-danger" id="wiz-rollback">${esc(t("btn_ssh_rollback"))}</button>
               <button type="button" class="btn btn-sm btn-secondary" id="wiz-retry-test">${esc(t("btn_ssh_retry_test"))}</button>
@@ -1399,7 +1415,7 @@
       $("modal-body").querySelectorAll("[data-wiz-reuse]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const it = instList[Number(btn.getAttribute("data-wiz-reuse"))];
-          if (it && typeof onApply === "function") {
+          if (it && canReuseSshProxy(it) && typeof onApply === "function") {
             onApply(buildReusedProxyConfig(sshProxy.host, it));
           }
         });
@@ -1416,6 +1432,15 @@
       if (uninstAllBtn) {
         uninstAllBtn.addEventListener("click", () => runUninstall(null, true));
       }
+
+      $("wiz-add-https")?.addEventListener("click", () => {
+        wiz.targetProto = "https";
+        wiz.port = String(wiz.inspect.suggested_ports?.[0] || "");
+        wiz.forceNew = true;
+        wiz.step = 2;
+        renderWizard();
+        $("wiz-deploy-btn").focus();
+      });
 
       const forceChk = $("wiz-force-new");
       if (forceChk) {
@@ -1527,10 +1552,16 @@
             force_create_new: !!wiz.forceNew,
           }),
         });
+        if (res.proxy?.protocol !== wiz.targetProto) {
+          throw new Error("Unexpected proxy protocol. Check the deployed service before applying.");
+        }
         wiz.deployRes = res;
         wiz.step = 3;
         wiz.statusMsg = "";
-        if (res.proxy?.port) wiz.port = String(res.proxy.port);
+        wiz.forceNew = false;
+        wiz.port = "";
+        wiz.user = "";
+        wiz.pass = "";
         // Refresh installed list quietly
         try {
           wiz.inspect = await api("/api/v1/proxy/ssh-inspect", {

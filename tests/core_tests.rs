@@ -673,30 +673,36 @@ async fn test_l1_rest_api_flow() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v1/proxy/ssh-deploy")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    r#"{"ssh":{"enabled":true,"protocol":"ssh","host":"127.0.0.1","port":22,"username":"root","password":"pw","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true},"target_protocol":"ftp"}"#,
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    for protocol in ["http", "ftp"] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/proxy/ssh-deploy")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "ssh": { "enabled": true, "protocol": "ssh", "host": "127.0.0.1",
+                                     "port": 22, "username": "root" },
+                            "target_protocol": protocol
+                        }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    }
 
     let deploy_script = kuromask::proxy::ssh_deploy::build_remote_deploy_script(
-        "http",
+        "socks5",
         31280,
         "km_testuser",
         "StrongPass1234",
     );
     assert!(deploy_script.contains("REQ_PORT=\"31280\""));
-    assert!(deploy_script.contains("PROTO=\"http\""));
+    assert!(deploy_script.contains("PROTO=\"socks5\""));
     assert!(deploy_script.contains("kuromask-gost"));
     assert!(deploy_script.contains("kuromask-pyproxy.py"));
     assert!(deploy_script.contains("KM_DEPLOY_OK=1"));
@@ -709,7 +715,8 @@ async fn test_l1_rest_api_flow() {
         "StrongPass5678",
     );
     assert!(deploy_script_tls.contains("PROTO=\"http+tls\""));
-    assert!(deploy_script_tls.contains("PY_PROTO=\"http\""));
+    assert!(deploy_script_tls.contains("PY_B64=\"\""));
+    assert!(deploy_script_tls.contains("HTTPS requires GOST"));
     assert!(deploy_script_tls.contains("StartLimitIntervalSec=0"));
     assert!(deploy_script_tls.contains("OOMScoreAdjust=-500"));
     assert!(deploy_script_tls.contains("kuromask-watchdog-"));
@@ -1058,4 +1065,65 @@ async fn test_launch_lock_prevents_concurrent_duplicate_start() {
     );
 
     t1.abort();
+}
+
+#[test]
+fn ssh_wizard_defaults_to_tls_and_excludes_http() {
+    use kuromask::proxy::ssh_deploy::{build_remote_deploy_script, DeployProxyRequest};
+
+    let request: DeployProxyRequest = serde_json::from_value(serde_json::json!({
+        "ssh": { "enabled": true, "protocol": "ssh", "host": "example.org",
+                 "port": 22, "username": "test" }
+    }))
+    .unwrap();
+    assert_eq!(request.target_protocol, "https");
+    let rejected = build_remote_deploy_script("http", 0, "test", "dummy");
+    assert!(rejected.contains("KM_DEPLOY_ERR="));
+    assert!(!rejected.contains("ExecStart="));
+
+    let js = include_str!("../assets/ui/app.js");
+    let select = js.split_once("id=\"wiz-proto\"").unwrap().1.split_once("</select>").unwrap().0;
+    assert!(select.contains("value=\"https\""));
+    assert!(select.contains("value=\"socks5\""));
+    assert_eq!(select.matches("<option ").count(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn ssh_https_deployment_stops_before_changing_services() {
+    use kuromask::proxy::ssh_deploy::build_remote_deploy_script;
+    use std::process::Command;
+
+    // Run only the selection phase with a fake non-root home, no network or system tools.
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join(".local/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = build_remote_deploy_script("https", 31281, "test", "dummy");
+    let selection = script.split_once("SVC_NAME=").unwrap().0;
+    let run = || {
+        Command::new("/bin/sh")
+            .env_clear()
+            .env("HOME", dir.path())
+            .env("PATH", &bin)
+            .arg("-c")
+            .arg(format!(
+                "id() {{ echo 1000; }}\nmkdir() {{ :; }}\nuname() {{ echo test; }}\n{selection}\necho \"$EXEC_CMD\""
+            ))
+            .output()
+            .unwrap()
+    };
+    let failed = run();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("HTTPS requires GOST"));
+    assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 0);
+
+    std::os::unix::fs::symlink("/bin/sh", bin.join("kuromask-gost")).unwrap();
+    let ok = run();
+    assert!(ok.status.success());
+    assert!(String::from_utf8_lossy(&ok.stdout).contains("http+tls://test:dummy@:31281"));
+
+    std::fs::write(bin.join("kuromask-keepalive-31281.sh"), "").unwrap();
+    let occupied = run();
+    assert!(!occupied.status.success());
+    assert!(String::from_utf8_lossy(&occupied.stderr).contains("already assigned"));
 }

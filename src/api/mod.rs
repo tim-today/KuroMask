@@ -750,10 +750,10 @@ async fn handle_ssh_deploy_proxy(
         return err_json(StatusCode::BAD_REQUEST, "SSH username is required".into());
     }
     let proto = req.target_protocol.trim().to_ascii_lowercase();
-    if !proto.is_empty() && proto != "https" && proto != "http" && proto != "socks5" {
+    if !proto.is_empty() && proto != "https" && proto != "socks5" {
         return err_json(
             StatusCode::BAD_REQUEST,
-            "target_protocol must be 'https', 'http' or 'socks5'".into(),
+            "target_protocol must be 'https' or 'socks5'".into(),
         );
     }
 

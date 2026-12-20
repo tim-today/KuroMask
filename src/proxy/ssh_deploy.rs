@@ -44,7 +44,7 @@ pub struct SshInspectResult {
 #[derive(Debug, Clone, Deserialize)]
 pub struct DeployProxyRequest {
     pub ssh: ProxyConfig,
-    /// 目标代理协议：`"http"`（推荐，原生 HTTP CONNECT）或 `"socks5"`
+    /// 目标代理协议：默认 HTTPS（GOST http+tls），也可显式选择 SOCKS5。
     #[serde(default = "default_target_protocol")]
     pub target_protocol: String,
     /// 可选自定义端口；为 0 或 None 时由远端服务器自动探测一个未占用的高位端口（20000~55000）
@@ -191,6 +191,7 @@ fi
 
 is_port_free() {{
   P="$1"
+  [ ! -f "/etc/systemd/system/kuromask-proxy-${{P}}.service" ] || return 1
   case " $USED_PORTS " in
     *" $P "*) return 1 ;;
   esac
@@ -438,6 +439,8 @@ pub async fn inspect_remote_ssh_server(req: &SshInspectRequest) -> Result<SshIns
         }
     }
 
+    installed_proxies.sort_by_key(|p| (!p.active, p.protocol != "https", !p.kuromask_managed));
+
     Ok(SshInspectResult {
         ok: true,
         host: ssh_cfg.host,
@@ -453,7 +456,7 @@ pub async fn inspect_remote_ssh_server(req: &SshInspectRequest) -> Result<SshIns
 
 /// 构建幂等、无交互、兼容 root / sudo / 普通用户的远端 Linux 代理部署脚本。
 /// - 当 `port == 0` 时，脚本在远端自动挑选一个确认未被占用的高位 TCP 端口；
-/// - 当 `port > 0` 时，先检测是否被非 KuroMask 进程占用，若已被占用则直接报错拒绝覆盖。
+/// - 当 `port > 0` 时，拒绝覆盖已有服务，包括已停止的 KuroMask 实例。
 pub fn build_remote_deploy_script(
     protocol: &str,
     port: u16,
@@ -461,12 +464,15 @@ pub fn build_remote_deploy_script(
     password: &str,
 ) -> String {
     let gost_scheme = match protocol {
-        "https" => "http+tls",
+        "" | "https" => "http+tls",
         "socks5" => "socks5",
-        _ => "http",
+        _ => return "echo 'KM_DEPLOY_ERR=Expected HTTPS or SOCKS5' >&2\nexit 1\n".into(),
     };
-    let py_proto = if protocol == "socks5" { "socks5" } else { "http" };
-    let py_fallback_b64 = base64::engine::general_purpose::STANDARD.encode(PY_FALLBACK_PROXY);
+    let py_fallback_b64 = if gost_scheme == "http+tls" {
+        String::new()
+    } else {
+        base64::engine::general_purpose::STANDARD.encode(PY_FALLBACK_PROXY)
+    };
     let mut rng = rand::thread_rng();
     let mut fallback_candidates = Vec::with_capacity(20);
     while fallback_candidates.len() < 20 {
@@ -487,7 +493,6 @@ set -eu
 
 REQ_PORT="{port}"
 PROTO="{gost_scheme}"
-PY_PROTO="{py_proto}"
 PUSER="{username}"
 PPASS="{password}"
 PY_B64="{py_fallback_b64}"
@@ -525,7 +530,7 @@ is_port_listening() {{
 
 is_kuromask_owning_port() {{
   P="$1"
-  if [ -f "/etc/systemd/system/kuromask-proxy-${{P}}.service" ]; then
+  if [ -f "/etc/systemd/system/kuromask-proxy-${{P}}.service" ] || [ -f "$BIN_DIR/kuromask-keepalive-${{P}}.sh" ]; then
     return 0
   fi
   if command -v ps >/dev/null 2>&1 && ps -ax -o args= 2>/dev/null | grep -E "kuromask-gost.*:${{P}}([[:space:]]|$)|kuromask-pyproxy\.py.*--port ${{P}}([[:space:]]|$)" | grep -qv grep; then
@@ -537,7 +542,7 @@ is_kuromask_owning_port() {{
 PORT="$REQ_PORT"
 if [ "$PORT" -eq 0 ]; then
   for CP in $CAND_PORTS; do
-    if ! is_port_listening "$CP"; then
+    if ! is_port_listening "$CP" && ! is_kuromask_owning_port "$CP"; then
       PORT="$CP"
       break
     fi
@@ -547,14 +552,15 @@ if [ "$PORT" -eq 0 ]; then
     exit 1
   fi
 else
-  if is_port_listening "$PORT" && ! is_kuromask_owning_port "$PORT"; then
-    echo "KM_DEPLOY_ERR=Port ${{PORT}} is already in use by another process on remote server. Pick another free port." >&2
+  if is_port_listening "$PORT" || is_kuromask_owning_port "$PORT"; then
+    echo "KM_DEPLOY_ERR=Port ${{PORT}} is already assigned. Pick another free port." >&2
     exit 1
   fi
 fi
 
 GOST_BIN="$BIN_DIR/kuromask-gost"
-PY_SCRIPT="$BIN_DIR/kuromask-pyproxy.py"
+# Preserve the shared helper used by legacy HTTP services on restart.
+PY_SCRIPT="$BIN_DIR/kuromask-pyproxy.py.socks5"
 
 ARCH_RAW="$(uname -m)"
 case "$ARCH_RAW" in
@@ -600,6 +606,10 @@ elif [ -n "$GOST_ARCH" ] && command -v tar >/dev/null 2>&1; then
 fi
 
 if [ -z "$ENGINE" ]; then
+  if [ "$PROTO" = "http+tls" ]; then
+    echo "KM_DEPLOY_ERR=HTTPS requires GOST. Install GOST v3 at ${{GOST_BIN}} or restore download access and retry. No HTTP proxy was created." >&2
+    exit 1
+  fi
   if command -v python3 >/dev/null 2>&1; then
     if [ "$IS_PRIV" -eq 1 ]; then
       printf '%s' "$PY_B64" | base64 -d | $SUDO tee "$PY_SCRIPT" >/dev/null
@@ -618,7 +628,7 @@ fi
 if [ "$ENGINE" = "gost" ]; then
   EXEC_CMD="$GOST_BIN -L ${{PROTO}}://${{PUSER}}:${{PPASS}}@:${{PORT}}"
 else
-  EXEC_CMD="$(command -v python3) $PY_SCRIPT --protocol ${{PY_PROTO}} --port ${{PORT}} --user ${{PUSER}} --pass ${{PPASS}}"
+  EXEC_CMD="$(command -v python3) $PY_SCRIPT --protocol ${{PROTO}} --port ${{PORT}} --user ${{PUSER}} --pass ${{PPASS}}"
 fi
 
 SVC_NAME="kuromask-proxy-${{PORT}}"
@@ -907,9 +917,9 @@ fi
 
 if [ "$RM_BINS" -eq 1 ]; then
   if [ "$IS_PRIV" -eq 1 ]; then
-    $SUDO rm -f /usr/local/bin/kuromask-gost /usr/local/bin/kuromask-pyproxy.py /usr/local/bin/kuromask-healthcheck.sh /usr/local/bin/kuromask-keepalive-*.sh >/dev/null 2>&1 || true
+    $SUDO rm -f /usr/local/bin/kuromask-gost /usr/local/bin/kuromask-pyproxy.py /usr/local/bin/kuromask-pyproxy.py.socks5 /usr/local/bin/kuromask-healthcheck.sh /usr/local/bin/kuromask-keepalive-*.sh >/dev/null 2>&1 || true
   fi
-  rm -f "$HOME/.local/bin/kuromask-gost" "$HOME/.local/bin/kuromask-pyproxy.py" "$HOME/.local/bin/kuromask-healthcheck.sh" "$HOME/.local/bin/kuromask-keepalive-*.sh" 2>/dev/null || true
+  rm -f "$HOME/.local/bin/kuromask-gost" "$HOME/.local/bin/kuromask-pyproxy.py" "$HOME/.local/bin/kuromask-pyproxy.py.socks5" "$HOME/.local/bin/kuromask-healthcheck.sh" "$HOME/.local/bin/kuromask-keepalive-*.sh" 2>/dev/null || true
   echo "KM_UNINSTALL_BINS=1"
 fi
 
@@ -918,16 +928,13 @@ echo "KM_UNINSTALL_OK=1"
     )
 }
 
-/// 零外部依赖 Python 3 asyncio 认证代理（仅当目标机无法下载 GOST 二进制时自动兜底），
-/// 同时支持 HTTP CONNECT (HTTPS)、明文 HTTP 代理与 SOCKS5 (RFC1928 + RFC1929)。
+/// 仅在显式选择 SOCKS5 且 GOST 不可用时部署。
 const PY_FALLBACK_PROXY: &str = r#"#!/usr/bin/env python3
 import argparse
 import asyncio
-import base64
 import ipaddress
 import socket
 import struct
-from urllib.parse import urlsplit
 
 async def pipe(reader, writer):
     try:
@@ -951,77 +958,6 @@ def set_nodelay(writer):
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        except Exception:
-            pass
-
-async def handle_http(reader, writer, expected_auth):
-    set_nodelay(writer)
-    try:
-        line = await asyncio.wait_for(reader.readline(), timeout=15)
-        if not line:
-            writer.close()
-            return
-        req_line = line.decode("latin1").strip()
-        parts = req_line.split()
-        if len(parts) < 3:
-            writer.close()
-            return
-        method, target, version = parts[0], parts[1], parts[2]
-        headers = []
-        authed = False
-        while True:
-            h = await asyncio.wait_for(reader.readline(), timeout=15)
-            if not h or h in (b"\r\n", b"\n"):
-                break
-            hs = h.decode("latin1")
-            low = hs.lower()
-            if low.startswith("proxy-authorization:"):
-                val = hs.split(":", 1)[1].strip()
-                if val == expected_auth:
-                    authed = True
-                continue
-            if low.startswith("proxy-connection:"):
-                continue
-            headers.append(h)
-        if not authed:
-            writer.write(
-                b"HTTP/1.1 407 Proxy Authentication Required\r\n"
-                b"Proxy-Authenticate: Basic realm=\"KuroMask\"\r\n"
-                b"Content-Length: 0\r\nConnection: close\r\n\r\n"
-            )
-            await writer.drain()
-            writer.close()
-            return
-        if method.upper() == "CONNECT":
-            if ":" in target:
-                host, p = target.rsplit(":", 1)
-                port = int(p)
-            else:
-                host, port = target, 443
-            host = host.strip("[]")
-            r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=15)
-            set_nodelay(w2)
-            writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            await writer.drain()
-            await asyncio.gather(pipe(reader, w2), pipe(r2, writer))
-        else:
-            u = urlsplit(target)
-            host = u.hostname
-            port = u.port or 80
-            path = u.path or "/"
-            if u.query:
-                path += "?" + u.query
-            r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=15)
-            set_nodelay(w2)
-            w2.write(f"{method} {path} {version}\r\n".encode("latin1"))
-            for h in headers:
-                w2.write(h)
-            w2.write(b"\r\n")
-            await w2.drain()
-            await asyncio.gather(pipe(reader, w2), pipe(r2, writer))
-    except Exception:
-        try:
-            writer.close()
         except Exception:
             pass
 
@@ -1088,16 +1024,12 @@ async def handle_socks5(reader, writer, user, pwd):
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--protocol", default="http")
+    ap.add_argument("--protocol", choices=["socks5"], required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--user", required=True)
     ap.add_argument("--pass", dest="pwd", required=True)
     args = ap.parse_args()
-    expected = "Basic " + base64.b64encode(f"{args.user}:{args.pwd}".encode()).decode()
-    if args.protocol == "socks5":
-        handler = lambda r, w: handle_socks5(r, w, args.user, args.pwd)
-    else:
-        handler = lambda r, w: handle_http(r, w, expected)
+    handler = lambda r, w: handle_socks5(r, w, args.user, args.pwd)
     srv = await asyncio.start_server(handler, "0.0.0.0", args.port, reuse_address=True)
     async with srv:
         await srv.serve_forever()
@@ -1106,7 +1038,7 @@ if __name__ == "__main__":
     asyncio.run(main())
 "#;
 
-/// 通过 SSH 连接远端服务器，自动部署带强鉴权的原生 HTTP CONNECT 或 SOCKS5 代理服务并即时校验出口连通性。
+/// 通过 SSH 连接远端服务器，自动部署带强鉴权的HTTPS 或 SOCKS5 代理服务并即时校验出口连通性。
 pub async fn deploy_remote_proxy_over_ssh(
     req: &DeployProxyRequest,
     probe_endpoints: &[String],
@@ -1117,11 +1049,10 @@ pub async fn deploy_remote_proxy_over_ssh(
     let proto = req.target_protocol.trim().to_ascii_lowercase();
     let target_proto = match proto.as_str() {
         "" | "https" => "https".to_string(),
-        "http" => "http".to_string(),
         "socks5" => "socks5".to_string(),
         other => {
             return Err(anyhow!(
-                "Unsupported target protocol {:?}: choose \"https\", \"http\" or \"socks5\"",
+                "Unsupported target protocol {:?}: choose \"https\" or \"socks5\"",
                 other
             ))
         }
@@ -1148,7 +1079,7 @@ pub async fn deploy_remote_proxy_over_ssh(
             if let Some(existing) = inspect
                 .installed_proxies
                 .iter()
-                .find(|p| p.active && (req_port == 0 || p.port != req_port))
+                .find(|p| p.active && matches!(p.protocol.as_str(), "https" | "socks5"))
             {
                 return Err(anyhow!(
                     "Duplicate proxy prevented: server {} already has an active {} proxy on port {} ({}). Reuse the existing service or enable force_create_new to create another instance.",
@@ -1226,7 +1157,7 @@ pub async fn deploy_remote_proxy_over_ssh(
     let engine = stdout
         .lines()
         .find_map(|l| l.strip_prefix("KM_DEPLOY_ENGINE="))
-        .unwrap_or("gost")
+        .ok_or_else(|| anyhow!("Remote deployment did not report a proxy engine"))?
         .trim()
         .to_string();
     let service_manager = stdout
@@ -1246,15 +1177,13 @@ pub async fn deploy_remote_proxy_over_ssh(
         return Err(anyhow!("Remote deployment did not report a valid listening port"));
     }
 
-    let actual_proto = if engine == "pyproxy" && target_proto == "https" {
-        "http".to_string()
-    } else {
-        target_proto
-    };
+    if target_proto == "https" && engine != "gost" {
+        return Err(anyhow!("HTTPS deployment requires GOST, got {engine}"));
+    }
 
     let deployed_proxy = ProxyConfig {
         enabled: true,
-        protocol: actual_proto,
+        protocol: target_proto,
         host: ssh_cfg.host.clone(),
         port: actual_port,
         username: proxy_user,

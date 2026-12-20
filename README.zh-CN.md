@@ -34,7 +34,7 @@
 - **多环境强隔离与标签页自动恢复**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储；关闭浏览器自动记住打开的标签页，下次启动无缝恢复上次页面。
 - **原生 C++ 指纹内核（`fingerprint-chromium`）与一键安装**：设置内置一键下载安装 C++ 源码级防关联内核 **fingerprint-chromium**（覆盖 macOS `arm64`/`x64`、Windows `x64`、Linux `x64` 及国内高速镜像）。直接通过 C++/Blink 原生启动参数接管每个环境的确定性 `--fingerprint` Seed、操作系统/版本、CPU/内存、Canvas/WebGL/Audio/字体噪声、Client Hints、时区与语言，**零 `--load-extension` 扩展、零 JS 原型链注入、零自动化特征**，同时支持一键切换官方 Google Chrome 或 Chrome for Testing 134。
 - **零 MITM 多协议代理桥与实时连通测试**：内置本地透明转发桥，原生支持带账密 **HTTPS (TLS) / HTTP / SOCKS5** 与 **SSH 隧道**，支持远端 DNS 与表单内一键 **测试**，全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
-- **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 TLS 加密 **HTTPS (`http+tls`) / HTTP / SOCKS5** 代理（GOST v3 + Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
+- **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 **HTTPS (`http+tls`) 或 SOCKS5** 代理（GOST v3 + 仅 SOCKS5 支持 Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
 - **出口 IP、时区与语言对齐**：一键预检出口 IP（含 SSH 隧道出口）并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
 - **多选批量操作与跨机完整迁移**：支持多选环境一键**批量配置网络代理**及**批量打包导出跨机迁移 Bundle ZIP**（完整保留指纹配置、代理、Cookies、登录态与已保存标签页，另一台电脑导入即可继续使用）；内置翻译扩展与按需开启的本地自动化（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
 - **极简双侧可收起多语言桌面应用**：支持 macOS、Windows、Linux 原生运行，左侧默认极简图标栏、右侧按需展开指纹检视器，界面支持 **English**、**简体中文**、**日本語** 实时切换。
@@ -49,8 +49,10 @@
 | :--- | :--- | :--- |
 | **原生 SSH 隧道（`ssh`）** | 纯 Rust `russh`（`ring`）SSH2 `direct-tcpip` 隧道，支持密码、PAM 与 OpenSSH/PEM 私钥、远端 DNS 解析，零外部命令行依赖 | 零服务器改动，填入 SSH 信息即刻出口隔离 |
 | **已有代理检测与一键复用** | 自动扫描服务器上已部署的 KuroMask 代理（自动提取账密复用）及其他常见代理（`squid`、`3proxy`、`tinyproxy`、`danted`、`microsocks`、`gost`、`glider`），并默认拦截重复部署 | 同一台服务器多环境复用，避免重复起多个代理 |
-| **3 步一键部署远端代理向导** | 自动探测 **5 个确认未被占用的空闲 TCP 端口**，一键部署带 20 位强随机账密的 **GOST v3**（无外网自动降级 Python 3 代理）+ `systemd` 常驻 + 防火墙放行 + 出口校验并自动回填表单 | 推荐部署 **TLS 加密 HTTPS (`http+tls`)** / HTTP / SOCKS5 代理，告别 SSH 队头阻塞与明文 DPI 阻断 |
+| **3 步一键部署远端代理向导** | 自动探测 **5 个确认未被占用的空闲 TCP 端口**，一键部署带 20 位强随机账密的 **GOST v3**（仅 SOCKS5 可回退至 Python 3）+ `systemd` 常驻 + 防火墙放行 + 出口校验并自动回填表单 | 推荐部署 **TLS 加密 HTTPS (`http+tls`)**，也可选择 SOCKS5 代理，每次仅部署一种协议 |
 | **一键卸载与回滚清理** | 支持按单端口卸载或一键全量卸载，自动停服、删除 unit 与远端二进制并回收 `ufw`/`firewalld`/`iptables` 端口规则 | 干净释放服务器端口与配置，不留残留 |
+
+向导默认部署 **HTTPS（GOST `http+tls`）**。已有 HTTPS 时可直接复用。若只有 HTTP，点击「保留原服务，另建 HTTPS 代理」，确认空闲端口后开始部署。GOST 不可用时部署会停止，不会切换为明文 HTTP。验证出口后回填并保存，重启正在运行的环境。
 
 ---
 

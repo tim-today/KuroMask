@@ -42,14 +42,13 @@ pub async fn run_preflight(
     let mut eps: Vec<String> = if endpoints.is_empty() {
         fallback_eps.clone()
     } else {
-        let mut merged = Vec::with_capacity(endpoints.len() + 2);
-        // 优先尝试不易触发明文 CONNECT DPI 拦截的端点，再回退用户配置端点
+        let mut merged = endpoints.to_vec();
+        // 先验证用户配置的端点，失败后再尝试内置 HTTPS 端点。
         for f in ["https://ipwho.is/", "https://ifconfig.co/json"] {
             if !endpoints.iter().any(|e| e == f) {
                 merged.push(f.to_string());
             }
         }
-        merged.extend(endpoints.iter().cloned());
         merged
     };
     eps.dedup();
