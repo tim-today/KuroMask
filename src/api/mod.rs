@@ -107,6 +107,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         .route("/api/v1/profiles/import", post(handle_import_zip))
         .route("/api/v1/profiles/export-batch", post(handle_export_batch_zip))
         .route("/api/v1/profiles/batch-proxy", post(handle_batch_proxy))
+        .route("/api/v1/proxy/test", post(handle_test_proxy))
         .route("/api/v1/dialog/pick-chromium", post(handle_dialog_pick_chromium))
         .route("/api/v1/dialog/pick-ssh-key", post(handle_dialog_pick_ssh_key))
         .route("/api/v1/dialog/import-zip", post(handle_dialog_import_zip))
@@ -611,6 +612,56 @@ async fn handle_batch_proxy(
         Json(json!({ "updated": updated, "failed": failed })),
     )
         .into_response()
+}
+
+async fn handle_test_proxy(
+    State(st): State<AppState>,
+    Json(mut proxy): Json<ProxyConfig>,
+) -> Response {
+    let proto = proxy.protocol.trim().to_ascii_lowercase();
+    proxy.protocol = if proto.is_empty() {
+        "direct".to_string()
+    } else {
+        proto
+    };
+    proxy.enabled = proxy.protocol != "direct";
+    proxy.tls_mitm_forbidden = true;
+    proxy.host = proxy.host.trim().to_string();
+    proxy.username = proxy.username.trim().to_string();
+    proxy.ssh_private_key_path = proxy.ssh_private_key_path.trim().to_string();
+    if proxy.protocol == "ssh" {
+        if proxy.port == 0 {
+            proxy.port = 22;
+        }
+        proxy.local_bridge_enabled = true;
+        proxy.remote_dns = true;
+    }
+
+    if proxy.enabled && (proxy.host.is_empty() || proxy.port == 0) {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "Proxy host and port are required".into(),
+        );
+    }
+    if proxy.protocol == "ssh" && proxy.username.is_empty() {
+        return err_json(
+            StatusCode::BAD_REQUEST,
+            "SSH username is required".into(),
+        );
+    }
+
+    let (default_eps, timeout_sec) = {
+        let ac = st.app_cfg.read().unwrap();
+        (ac.probe_endpoints.clone(), ac.preflight_timeout_sec)
+    };
+    match run_preflight(&proxy, &default_eps, timeout_sec).await {
+        Ok(res) => (
+            StatusCode::OK,
+            Json(json!({ "ok": true, "preflight": res })),
+        )
+            .into_response(),
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
 }
 
 async fn handle_dialog_export_zip(

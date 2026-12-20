@@ -591,6 +591,39 @@ async fn test_l1_rest_api_flow() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
+    // 6b. Proxy test endpoint validation (missing host / missing SSH username -> 400)
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/proxy/test")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"enabled":true,"protocol":"socks5","host":"","port":10808,"username":"","password":"","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/proxy/test")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"enabled":true,"protocol":"ssh","host":"127.0.0.1","port":22,"username":"","password":"","ssh_private_key_path":"","local_bridge_enabled":true,"tls_mitm_forbidden":true,"remote_dns":true}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
     let resp = app
         .clone()
         .oneshot(

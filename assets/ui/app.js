@@ -106,6 +106,8 @@
       batch_export: "Export Selected ZIP",
       modal_batch_proxy_title: "Batch Configure Network Proxy",
       btn_apply_batch: "Apply to Selected",
+      btn_test_proxy: "Test",
+      btn_testing_proxy: "Testing...",
       ssh_key_label: "SSH Private Key Path (Optional)",
       ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519.",
     },
@@ -213,6 +215,8 @@
       batch_export: "导出所选 ZIP",
       modal_batch_proxy_title: "批量配置网络代理",
       btn_apply_batch: "应用到所选环境",
+      btn_test_proxy: "测试",
+      btn_testing_proxy: "测试中...",
       ssh_key_label: "SSH 私钥文件路径（可选）",
       ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。",
     },
@@ -320,6 +324,8 @@
       batch_export: "選択を ZIP 出力",
       modal_batch_proxy_title: "ネットワークプロキシ一括設定",
       btn_apply_batch: "選択プロファイルへ適用",
+      btn_test_proxy: "テスト",
+      btn_testing_proxy: "テスト中...",
       ssh_key_label: "SSH 秘密鍵パス（任意）",
       ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。",
     }
@@ -960,6 +966,40 @@
     }
   }
 
+  async function runProxyFormTest(proxy, btnEl, wrapEl, resEl) {
+    if (!btnEl || !resEl) return;
+    btnEl.disabled = true;
+    btnEl.textContent = t("btn_testing_proxy");
+    if (wrapEl) wrapEl.classList.remove("hidden");
+    resEl.className = "proxy-test-result pending";
+    resEl.textContent = `${t("btn_testing_proxy")} (${(proxy.protocol || "direct").toUpperCase()}${proxy.host ? " " + proxy.host + ":" + proxy.port : ""})`;
+    try {
+      const data = await api("/api/v1/proxy/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proxy),
+      });
+      const pf = data.preflight || {};
+      const cc = pf.country_code || pf.country || "";
+      const loc = [cc, pf.city].filter(Boolean).join(", ");
+      const parts = [
+        `✓ ${pf.exit_ip || "OK"}`,
+        loc ? `(${loc})` : "",
+        pf.timezone ? `· ${pf.timezone}` : "",
+        pf.isp ? `· ${pf.isp}` : "",
+        `· ${pf.latency_ms ?? 0}ms`,
+      ].filter(Boolean);
+      resEl.className = "proxy-test-result ok";
+      resEl.textContent = parts.join(" ");
+    } catch (e) {
+      resEl.className = "proxy-test-result err";
+      resEl.textContent = `✕ ${e.message || "Proxy test failed"}`;
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = t("btn_test_proxy");
+    }
+  }
+
   function openBatchProxyModal() {
     const ids = Array.from(state.selectedIds);
     if (ids.length === 0) return;
@@ -983,7 +1023,8 @@
           <label class="form-label">Host &amp; Port</label>
           <div class="form-row-inline">
             <input class="form-input" id="bp-host" placeholder="proxy.example.com" />
-            <input class="form-input" id="bp-port" placeholder="10808" style="width:92px;" />
+            <input class="form-input" id="bp-port" placeholder="10808" style="width:82px;" />
+            <button type="button" class="btn btn-secondary" id="bp-btn-test-proxy" style="flex-shrink:0;">${esc(t("btn_test_proxy"))}</button>
           </div>
         </div>
         <div class="form-field">
@@ -1000,6 +1041,9 @@
             <input class="form-input" id="bp-ssh-key" placeholder="~/.ssh/id_ed25519" />
             <button type="button" class="btn btn-secondary" id="bp-pick-key">${esc(t("btn_browse"))}</button>
           </div>
+        </div>
+        <div class="form-field full hidden" id="bp-proxy-test-res-wrap">
+          <div class="proxy-test-result" id="bp-proxy-test-res"></div>
         </div>
       </div>
       <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;">
@@ -1042,11 +1086,10 @@
       }
     });
 
-    $("m-cancel").addEventListener("click", closeModal);
-    $("bp-submit").addEventListener("click", async () => {
+    const readBatchProxy = () => {
       const proto = $("bp-proto").value;
       const portNum = Math.max(0, Math.round(Number($("bp-port").value || (proto === "ssh" ? 22 : 0)) || 0));
-      const proxy = {
+      return {
         enabled: proto !== "direct",
         protocol: proto,
         host: $("bp-host").value.trim(),
@@ -1058,6 +1101,15 @@
         local_bridge_enabled: proto === "ssh" ? true : $("bp-bridge").checked,
         tls_mitm_forbidden: true,
       };
+    };
+
+    $("bp-btn-test-proxy").addEventListener("click", () => {
+      runProxyFormTest(readBatchProxy(), $("bp-btn-test-proxy"), $("bp-proxy-test-res-wrap"), $("bp-proxy-test-res"));
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+    $("bp-submit").addEventListener("click", async () => {
+      const proxy = readBatchProxy();
       try {
         const res = await api("/api/v1/profiles/batch-proxy", {
           method: "POST",
@@ -1685,7 +1737,8 @@
             <label class="form-label">Proxy / SSH Host &amp; Port</label>
             <div class="form-row-inline">
               <input class="form-input" id="ed-px-host" value="${esc(px.host || "")}" placeholder="127.0.0.1" />
-              <input class="form-input" id="ed-px-port" value="${esc(px.port || "")}" placeholder="${px.protocol === "ssh" ? "22" : "10808"}" style="width:92px;" />
+              <input class="form-input" id="ed-px-port" value="${esc(px.port || "")}" placeholder="${px.protocol === "ssh" ? "22" : "10808"}" style="width:82px;" />
+              <button type="button" class="btn btn-secondary" id="ed-btn-test-proxy" style="flex-shrink:0;">${esc(t("btn_test_proxy"))}</button>
             </div>
           </div>
           <div class="form-field"><label class="form-label">Username</label><input class="form-input" id="ed-px-user" value="${esc(px.username || "")}" /></div>
@@ -1697,6 +1750,9 @@
               <button type="button" class="btn btn-secondary" id="ed-btn-pick-ssh">${esc(t("btn_browse"))}</button>
             </div>
             <div class="info-box-line" style="margin-top:2px;">${esc(t("ssh_key_hint"))}</div>
+          </div>
+          <div class="form-field full hidden" id="ed-proxy-test-res-wrap">
+            <div class="proxy-test-result" id="ed-proxy-test-res"></div>
           </div>
         </div>
         <div class="form-row-inline" style="flex-wrap:wrap;gap:16px;padding-top:4px;">
@@ -1916,6 +1972,27 @@
         } catch (e) {
           toast(e.message, true);
         }
+      });
+    }
+
+    const testProxyBtn = $("ed-btn-test-proxy");
+    if (testProxyBtn) {
+      testProxyBtn.addEventListener("click", () => {
+        const proto = $("ed-px-proto").value;
+        const portNum = Math.max(0, Math.round(Number($("ed-px-port").value || (proto === "ssh" ? 22 : 0)) || 0));
+        const proxy = {
+          enabled: proto !== "direct",
+          protocol: proto,
+          host: $("ed-px-host").value.trim(),
+          port: portNum,
+          username: $("ed-px-user").value.trim(),
+          password: $("ed-px-pass").value,
+          ssh_private_key_path: proto === "ssh" ? ($("ed-px-ssh-key")?.value.trim() || "") : "",
+          remote_dns: $("ed-px-rdns").checked,
+          local_bridge_enabled: proto === "ssh" ? true : $("ed-px-bridge").checked,
+          tls_mitm_forbidden: true,
+        };
+        runProxyFormTest(proxy, testProxyBtn, $("ed-proxy-test-res-wrap"), $("ed-proxy-test-res"));
       });
     }
 

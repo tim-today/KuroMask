@@ -1298,6 +1298,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   gap: 8px;
 }
 
+.proxy-test-result {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  line-height: 1.45;
+  border: 1px solid var(--outline-variant);
+  background: var(--bg-lowest);
+  color: var(--on-surface-variant);
+  word-break: break-word;
+}
+
+.proxy-test-result.ok {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+.proxy-test-result.err {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.proxy-test-result.pending {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--on-surface);
+}
+
 .check-row {
   display: flex;
   align-items: center;
