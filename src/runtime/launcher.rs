@@ -32,6 +32,11 @@ pub fn build_launch_plan(
         format!("--fingerprint-config={}", runtime_fp_path.display()),
     ];
 
+    // 若已存在历史会话目录，强制恢复上次关闭前的全部标签页（即使上次通过 Stop 或 macOS 关窗退出也无缝恢复且不弹崩溃气泡）
+    if user_data_dir.join("Default").join("Sessions").is_dir() {
+        args.push("--restore-last-session".to_string());
+    }
+
     let ua = cfg.os_and_ua.user_agent.trim();
     if !ua.is_empty() {
         args.push(format!("--user-agent={}", ua));
@@ -140,19 +145,12 @@ pub fn sync_chromium_preferences_locale(user_data_dir: &Path, cfg: &ProfileConfi
         Map::new()
     };
 
-    // 1. 启用“继续浏览上次打开的标签页”(restore_on_startup = 1) 并标记正常退出避免崩溃气泡阻断恢复
+    // 1. 启用“继续浏览上次打开的标签页”(restore_on_startup = 1)；不覆写 exit_type 以免阻止 --restore-last-session 恢复异常退出会话
     let session_obj = root
         .entry("session".to_string())
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(m) = session_obj.as_object_mut() {
         m.insert("restore_on_startup".to_string(), Value::Number(1.into()));
-    }
-    let profile_obj = root
-        .entry("profile".to_string())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if let Some(m) = profile_obj.as_object_mut() {
-        m.insert("exit_type".to_string(), Value::String("Normal".to_string()));
-        m.insert("exited_cleanly".to_string(), Value::Bool(true));
     }
 
     // 2. 同步浏览器默认语言与 Accept-Language

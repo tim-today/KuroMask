@@ -655,12 +655,13 @@ async fn test_session_restore_prefs_and_bundle_migration() {
     let prefs_raw = std::fs::read_to_string(ud1.join("Default").join("Preferences")).unwrap();
     let prefs_val: serde_json::Value = serde_json::from_str(&prefs_raw).unwrap();
     assert_eq!(prefs_val["session"]["restore_on_startup"], 1);
-    assert_eq!(prefs_val["profile"]["exit_type"], "Normal");
-    assert_eq!(prefs_val["profile"]["exited_cleanly"], true);
     assert_eq!(prefs_val["intl"]["accept_languages"], "ja-JP,ja");
 
-    // Simulate saved open tabs in Default/Sessions
+    // Simulate saved open tabs in Default/Sessions & verify --restore-last-session flag
     std::fs::create_dir_all(ud1.join("Default").join("Sessions")).unwrap();
+    let plan_with_sess = build_launch_plan(&p1, &ud1, &src_dir.path().join("fp.json"), None, &[]).unwrap();
+    assert!(plan_with_sess.args.iter().any(|a| a == "--restore-last-session"));
+    assert!(plan_with_sess.args.iter().any(|a| a == "--disable-infobars"));
     std::fs::write(
         ud1.join("Default").join("Sessions").join("Session_1337"),
         b"saved-tab-state",
@@ -708,6 +709,7 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     assert!(fp_dir.join("header_rules.json").is_file());
     assert!(fp_dir.join("fp_config.js").is_file());
     assert!(fp_dir.join("fp_inject.js").is_file());
+    assert!(fp_dir.join("session_saver.js").is_file());
 
     let rules_raw = std::fs::read_to_string(fp_dir.join("header_rules.json")).unwrap();
     let rules: serde_json::Value = serde_json::from_str(&rules_raw).unwrap();

@@ -19,6 +19,7 @@ pub fn prepare_fp_guard_extension(data_dir: &Path, cfg: &ProfileConfig) -> Resul
     fs::write(dir.join("header_rules.json"), build_header_rules_json(cfg)?)?;
     fs::write(dir.join("fp_config.js"), build_fp_config_js(cfg)?)?;
     fs::write(dir.join("fp_inject.js"), FP_INJECT_JS)?;
+    fs::write(dir.join("session_saver.js"), SESSION_SAVER_JS)?;
 
     Ok(dir)
 }
@@ -28,8 +29,11 @@ const FP_GUARD_MANIFEST: &str = r#"{
   "name": "KuroMask Fingerprint Runtime",
   "version": "1.0.0",
   "description": "Local per-profile fingerprint consistency runtime",
-  "permissions": ["declarativeNetRequest"],
+  "permissions": ["declarativeNetRequest", "tabs", "storage"],
   "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "session_saver.js"
+  },
   "declarative_net_request": {
     "rule_resources": [
       {
@@ -835,5 +839,101 @@ const FP_INJECT_JS: &str = r#"(function () {
   }
 
   kmApplyFingerprintEngine(globalThis, CFG, (globalThis.location && globalThis.location.hostname) || "");
+})();
+"#;
+
+const SESSION_SAVER_JS: &str = r#"(function () {
+  "use strict";
+  const STORAGE_KEY = "km_last_open_tabs_v1";
+  const SESSION_BOOT_KEY = "km_session_restored_once";
+  let saveTimer = null;
+  let restoring = false;
+
+  function isRestorableUrl(u) {
+    if (!u || typeof u !== "string") return false;
+    return u.startsWith("http://") || u.startsWith("https://");
+  }
+
+  async function snapshotOpenTabs() {
+    if (restoring) return;
+    try {
+      const tabs = await chrome.tabs.query({});
+      const urls = [];
+      for (const tab of tabs) {
+        const u = tab.url || tab.pendingUrl || "";
+        if (isRestorableUrl(u)) {
+          urls.push(u);
+        }
+      }
+      // 仅在存在有效网页标签时覆写快照；避免 macOS 点红叉关窗或退出销毁阶段清空上次记录
+      if (urls.length > 0) {
+        await chrome.storage.local.set({ [STORAGE_KEY]: urls });
+      }
+    } catch (_) {}
+  }
+
+  function scheduleSnapshot() {
+    if (restoring) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(snapshotOpenTabs, 450);
+  }
+
+  async function restoreTabsIfEmpty() {
+    try {
+      const sess = await chrome.storage.session.get(SESSION_BOOT_KEY);
+      if (sess && sess[SESSION_BOOT_KEY]) return;
+      await chrome.storage.session.set({ [SESSION_BOOT_KEY]: true });
+    } catch (_) {}
+
+    // 先等待 Chromium 原生 --restore-last-session 完成（若已恢复则绝不重复打开）
+    await new Promise((r) => setTimeout(r, 650));
+
+    try {
+      const currentTabs = await chrome.tabs.query({});
+      const hasRealTab = currentTabs.some((t) => isRestorableUrl(t.url || t.pendingUrl || ""));
+      if (hasRealTab) {
+        scheduleSnapshot();
+        return;
+      }
+
+      const stored = await chrome.storage.local.get(STORAGE_KEY);
+      const saved = Array.isArray(stored[STORAGE_KEY])
+        ? stored[STORAGE_KEY].filter(isRestorableUrl)
+        : [];
+      if (saved.length === 0) return;
+
+      restoring = true;
+      const blankTab = currentTabs.find((t) => {
+        const u = t.url || t.pendingUrl || "";
+        return !u || u === "chrome://newtab/" || u === "about:blank";
+      });
+
+      if (blankTab && typeof blankTab.id === "number") {
+        await chrome.tabs.update(blankTab.id, { url: saved[0], active: true });
+      } else {
+        await chrome.tabs.create({ url: saved[0], active: true });
+      }
+      for (let i = 1; i < saved.length; i++) {
+        await chrome.tabs.create({ url: saved[i], active: false });
+      }
+    } catch (_) {
+    } finally {
+      setTimeout(() => { restoring = false; }, 1200);
+    }
+  }
+
+  chrome.runtime.onStartup.addListener(restoreTabsIfEmpty);
+  chrome.runtime.onInstalled.addListener(restoreTabsIfEmpty);
+  // Service Worker 首次冷启动兜底（兼容 --load-extension 每次启动按新会话加载）
+  restoreTabsIfEmpty();
+
+  chrome.tabs.onUpdated.addListener((_id, changeInfo) => {
+    if (changeInfo.url || changeInfo.status === "complete") {
+      scheduleSnapshot();
+    }
+  });
+  chrome.tabs.onCreated.addListener(scheduleSnapshot);
+  chrome.tabs.onMoved.addListener(scheduleSnapshot);
+  chrome.tabs.onRemoved.addListener(scheduleSnapshot);
 })();
 "#;
