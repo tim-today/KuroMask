@@ -21,6 +21,11 @@ pub struct InstalledRemoteProxy {
     pub engine: String,
     pub service_manager: String,
     pub active: bool,
+    pub kuromask_managed: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub password: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,6 +56,9 @@ pub struct DeployProxyRequest {
     /// 可选代理密码；留空自动生成 20 位强随机密码
     #[serde(default)]
     pub proxy_password: Option<String>,
+    /// 当服务器已存在运行中的 KuroMask 代理时，是否允许强制再新建一个独立端口（默认 false 防重复部署）
+    #[serde(default)]
+    pub force_create_new: bool,
 }
 
 fn default_target_protocol() -> String {
@@ -216,7 +224,7 @@ echo "KM_INSPECT_SYSTEMD=$HAS_SYSTEMD"
 echo "KM_INSPECT_GOST=$GOST_INSTALLED"
 echo "KM_INSPECT_FREE_PORTS=$FREE_LIST"
 
-# 枚举已安装的 systemd KuroMask 代理实例
+# 枚举已安装的 systemd KuroMask 代理实例（含可复用账密）
 SEEN_PORTS=" "
 for SF in /etc/systemd/system/kuromask-proxy-*.service; do
   [ -f "$SF" ] || continue
@@ -224,18 +232,34 @@ for SF in /etc/systemd/system/kuromask-proxy-*.service; do
   P="${{BASE#kuromask-proxy-}}"
   PROTO="http"
   ENGINE="gost"
-  if grep -q "socks5://" "$SF" 2>/dev/null || grep -q -- "--protocol socks5" "$SF" 2>/dev/null; then
-    PROTO="socks5"
-  fi
-  if grep -q "kuromask-pyproxy.py" "$SF" 2>/dev/null; then
+  U_VAL=""
+  PW_VAL=""
+  EXEC_LINE="$(grep -E '^ExecStart=' "$SF" 2>/dev/null | head -n 1 | cut -d= -f2-)"
+  if echo "$EXEC_LINE" | grep -q "kuromask-pyproxy.py"; then
     ENGINE="pyproxy"
+    if echo "$EXEC_LINE" | grep -q -- "--protocol socks5"; then
+      PROTO="socks5"
+    fi
+    U_VAL="$(echo "$EXEC_LINE" | sed -n 's/.*--user \([^ ]*\).*/\1/p')"
+    PW_VAL="$(echo "$EXEC_LINE" | sed -n 's/.*--pass \([^ ]*\).*/\1/p')"
+  else
+    if echo "$EXEC_LINE" | grep -q "socks5://"; then
+      PROTO="socks5"
+    fi
+    CRED_PART="$(echo "$EXEC_LINE" | sed -n 's|.*://\([^@]*\)@:.*|\1|p')"
+    U_VAL="${{CRED_PART%%:*}}"
+    PW_VAL="${{CRED_PART#*:}}"
+    if [ "$U_VAL" = "$CRED_PART" ]; then
+      U_VAL=""
+      PW_VAL=""
+    fi
   fi
   ACTIVE=0
   if [ "$HAS_SYSTEMD" -eq 1 ] && systemctl is-active --quiet "${{BASE}}.service" 2>/dev/null; then
     ACTIVE=1
   fi
   SEEN_PORTS="${{SEEN_PORTS}}${{P}} "
-  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|systemd|${{ACTIVE}}"
+  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|systemd|${{ACTIVE}}|1|${{U_VAL}}|${{PW_VAL}}"
 done
 
 # 枚举非 systemd (nohup) 运行中的 KuroMask 代理进程
@@ -244,25 +268,73 @@ if command -v ps >/dev/null 2>&1; then
     PROTO="http"
     ENGINE="gost"
     P=""
+    U_VAL=""
+    PW_VAL=""
     if echo "$LINE" | grep -q "kuromask-pyproxy.py"; then
       ENGINE="pyproxy"
       if echo "$LINE" | grep -q -- "--protocol socks5"; then
         PROTO="socks5"
       fi
       P="$(echo "$LINE" | sed -n 's/.*--port \([0-9][0-9]*\).*/\1/p')"
+      U_VAL="$(echo "$LINE" | sed -n 's/.*--user \([^ ]*\).*/\1/p')"
+      PW_VAL="$(echo "$LINE" | sed -n 's/.*--pass \([^ ]*\).*/\1/p')"
     else
       if echo "$LINE" | grep -q "socks5://"; then
         PROTO="socks5"
       fi
       P="$(echo "$LINE" | sed -n 's/.*@:\([0-9][0-9]*\).*/\1/p')"
+      CRED_PART="$(echo "$LINE" | sed -n 's|.*://\([^@]*\)@:.*|\1|p')"
+      U_VAL="${{CRED_PART%%:*}}"
+      PW_VAL="${{CRED_PART#*:}}"
+      if [ "$U_VAL" = "$CRED_PART" ]; then
+        U_VAL=""
+        PW_VAL=""
+      fi
     fi
     if [ -n "$P" ]; then
       case "$SEEN_PORTS" in
         *" $P "*) continue ;;
       esac
-      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|nohup|1"
+      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|nohup|1|1|${{U_VAL}}|${{PW_VAL}}"
     fi
   done
+fi
+
+# 探测服务器上已运行的其他常见本项目支持代理服务（squid / tinyproxy / privoxy / 3proxy / danted / microsocks / gost / glider）
+if command -v ss >/dev/null 2>&1; then
+  SS_OUT="$(ss -tlnpH 2>/dev/null || true)"
+  if [ -n "$SS_OUT" ]; then
+    echo "$SS_OUT" | while IFS= read -r SLINE; do
+      PROC_LOWER="$(echo "$SLINE" | tr '[:upper:]' '[:lower:]')"
+      EXT_ENGINE=""
+      EXT_PROTO="http"
+      case "$PROC_LOWER" in
+        *kuromask-gost*|*kuromask-pyproxy*) continue ;;
+        *squid*) EXT_ENGINE="squid"; EXT_PROTO="http" ;;
+        *tinyproxy*) EXT_ENGINE="tinyproxy"; EXT_PROTO="http" ;;
+        *privoxy*) EXT_ENGINE="privoxy"; EXT_PROTO="http" ;;
+        *3proxy*) EXT_ENGINE="3proxy"; EXT_PROTO="http" ;;
+        *danted*|*sockd*) EXT_ENGINE="danted"; EXT_PROTO="socks5" ;;
+        *microsocks*) EXT_ENGINE="microsocks"; EXT_PROTO="socks5" ;;
+        *gost*) EXT_ENGINE="gost"; EXT_PROTO="http" ;;
+        *glider*) EXT_ENGINE="glider"; EXT_PROTO="http" ;;
+        *) continue ;;
+      esac
+      LADDR="$(echo "$SLINE" | awk '{{print $4}}')"
+      # 跳过仅监听 127.0.0.1 / ::1 的纯本机端口（外网不可连）
+      case "$LADDR" in
+        127.*|"[::1]"*|"::1:"*) continue ;;
+      esac
+      P="$(echo "$LADDR" | awk -F: '{{print $NF}}')"
+      case "$P" in
+        ""|*[!0-9]*) continue ;;
+      esac
+      case "$SEEN_PORTS" in
+        *" $P "*) continue ;;
+      esac
+      echo "KM_INSPECT_SVC=existing-${{EXT_ENGINE}}-${{P}}|${{P}}|${{EXT_PROTO}}|${{EXT_ENGINE}}|external|1|0||"
+    done
+  fi
 fi
 
 echo "KM_INSPECT_OK=1"
@@ -334,6 +406,9 @@ pub async fn inspect_remote_ssh_server(req: &SshInspectRequest) -> Result<SshIns
             if parts.len() >= 6 {
                 if let Ok(port) = parts[1].parse::<u16>() {
                     if !installed_proxies.iter().any(|x: &InstalledRemoteProxy| x.port == port) {
+                        let kuromask_managed = parts.get(6).map(|v| *v == "1").unwrap_or(true);
+                        let username = parts.get(7).copied().unwrap_or("").to_string();
+                        let password = parts.get(8).copied().unwrap_or("").to_string();
                         installed_proxies.push(InstalledRemoteProxy {
                             service_name: parts[0].to_string(),
                             port,
@@ -341,6 +416,9 @@ pub async fn inspect_remote_ssh_server(req: &SshInspectRequest) -> Result<SshIns
                             engine: parts[3].to_string(),
                             service_manager: parts[4].to_string(),
                             active: parts[5] == "1",
+                            kuromask_managed,
+                            username,
+                            password,
                         });
                     }
                 }
@@ -941,6 +1019,29 @@ pub async fn deploy_remote_proxy_over_ssh(
         }
         _ => 0, // 0 表示由远端脚本自动探测一个未占用的空闲端口
     };
+
+    // 防重复部署保护：若未显式允许 force_create_new，先检测服务器上是否已有运行中的可用代理服务
+    if !req.force_create_new {
+        if let Ok(inspect) = inspect_remote_ssh_server(&SshInspectRequest {
+            ssh: ssh_cfg.clone(),
+        })
+        .await
+        {
+            if let Some(existing) = inspect
+                .installed_proxies
+                .iter()
+                .find(|p| p.active && (req_port == 0 || p.port != req_port))
+            {
+                return Err(anyhow!(
+                    "Duplicate proxy prevented: server {} already has an active {} proxy on port {} ({}). Reuse the existing service or enable force_create_new to create another instance.",
+                    ssh_cfg.host,
+                    existing.protocol.to_ascii_uppercase(),
+                    existing.port,
+                    existing.engine
+                ));
+            }
+        }
+    }
 
     let (gen_user, gen_pass) = generate_credentials();
     let proxy_user = match req.proxy_username.as_deref().map(str::trim) {

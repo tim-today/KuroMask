@@ -710,7 +710,9 @@ async fn handle_ssh_deploy_proxy(
         Ok(res) => (StatusCode::OK, Json(res)).into_response(),
         Err(e) => {
             let msg = e.to_string();
-            let code = if msg.contains("required")
+            let code = if msg.contains("Duplicate proxy prevented") {
+                StatusCode::CONFLICT
+            } else if msg.contains("required")
                 || msg.contains("Unsupported")
                 || msg.contains("must be")
                 || msg.contains("only contain")

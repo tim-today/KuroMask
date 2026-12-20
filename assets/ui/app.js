@@ -109,6 +109,9 @@
       btn_test_proxy: "Test",
       btn_testing_proxy: "Testing...",
       btn_ssh_deploy: "Deploy / Uninstall Wizard",
+      btn_ssh_detect: "Detect Existing Proxy",
+      btn_ssh_detecting: "Detecting...",
+      btn_ssh_reuse: "Reuse & Fill Form",
       btn_ssh_deploying: "Deploying...",
       btn_ssh_rescan: "Re-scan Server",
       btn_ssh_uninstall: "Uninstall",
@@ -118,12 +121,14 @@
       btn_ssh_deploy_now: "Deploy & Verify",
       btn_ssh_retry_test: "Retry Connectivity",
       btn_ssh_rollback: "Rollback & Uninstall",
-      wiz_title: "SSH Remote Proxy Wizard (Deploy / Uninstall)",
-      wiz_step1: "1. Scan Free Ports",
+      wiz_title: "SSH Remote Proxy Wizard (Detect / Deploy / Uninstall)",
+      wiz_step1: "1. Detect Existing & Free Ports",
       wiz_step2: "2. Configure & Deploy",
       wiz_step3: "3. Verify & Apply",
-      wiz_installed_title: "Installed KuroMask Proxies on Server",
-      wiz_no_installed: "No existing KuroMask proxy services found on this server.",
+      wiz_installed_title: "Detected Supported Proxies on Server",
+      wiz_no_installed: "No existing HTTP / SOCKS5 proxy services detected on this server.",
+      wiz_dup_warn: "Existing supported proxy detected on this server — reuse it directly to avoid deploying duplicate services.",
+      wiz_force_new: "I understand a proxy already exists on this server and still want to create another port",
       wiz_free_ports: "Verified Free Ports on Server (click to select)",
       ssh_deploy_title: "SSH Remote HTTP / SOCKS5 Proxy Wizard (Recommended)",
       ssh_deploy_desc: "Auto-scans free ports on the SSH server, deploys authenticated GOST (or Python fallback) + systemd, verifies connectivity, and supports one-click uninstall.",
@@ -237,6 +242,9 @@
       btn_test_proxy: "测试",
       btn_testing_proxy: "测试中...",
       btn_ssh_deploy: "一键部署 / 卸载向导",
+      btn_ssh_detect: "检测已有代理",
+      btn_ssh_detecting: "检测中...",
+      btn_ssh_reuse: "直接复用并回填",
       btn_ssh_deploying: "正在部署...",
       btn_ssh_rescan: "重新探测",
       btn_ssh_uninstall: "一键卸载",
@@ -246,12 +254,14 @@
       btn_ssh_deploy_now: "开始部署并验证",
       btn_ssh_retry_test: "重新测试连通性",
       btn_ssh_rollback: "回滚卸载此端口",
-      wiz_title: "SSH 远端代理向导（自动选空闲端口 / 一键部署与卸载）",
-      wiz_step1: "1. 探测空闲端口",
+      wiz_title: "SSH 远端代理向导（检测已有代理 / 自动选端口 / 一键部署卸载）",
+      wiz_step1: "1. 检测已有代理与端口",
       wiz_step2: "2. 配置与部署",
       wiz_step3: "3. 验证并回填",
-      wiz_installed_title: "服务器已部署的 KuroMask 代理实例",
-      wiz_no_installed: "当前服务器尚未安装 KuroMask 托管代理实例。",
+      wiz_installed_title: "服务器上已检测到的可用代理服务",
+      wiz_no_installed: "当前服务器未检测到已运行的 HTTP / SOCKS5 代理服务，可直接新建。",
+      wiz_dup_warn: "检测到该服务器已存在可用的代理服务，建议直接点击「直接复用并回填」，避免同一台服务器重复创建多个代理。",
+      wiz_force_new: "我已知晓该服务器已有代理服务，仍需额外创建一个独立端口",
       wiz_free_ports: "远端确认未被占用的空闲端口（点击一键填入）",
       ssh_deploy_title: "SSH 远端 HTTP / SOCKS5 代理向导（推荐，告别 HTTPS 降级提示）",
       ssh_deploy_desc: "自动探测远端未占用端口、一键部署带强账密的 GOST/Python 代理并校验连通性，支持随时一键卸载与回收防火墙规则。",
@@ -365,6 +375,9 @@
       btn_test_proxy: "テスト",
       btn_testing_proxy: "テスト中...",
       btn_ssh_deploy: "構築・削除ウィザード",
+      btn_ssh_detect: "既存プロキシを検出",
+      btn_ssh_detecting: "検出中...",
+      btn_ssh_reuse: "そのまま再利用",
       btn_ssh_deploying: "構築中...",
       btn_ssh_rescan: "再スキャン",
       btn_ssh_uninstall: "削除",
@@ -374,12 +387,14 @@
       btn_ssh_deploy_now: "構築して疎通確認",
       btn_ssh_retry_test: "再テスト",
       btn_ssh_rollback: "このポートを削除",
-      wiz_title: "SSH リモートプロキシウィザード（空きポート検出 / 構築・削除）",
-      wiz_step1: "1. 空きポート検出",
+      wiz_title: "SSH リモートプロキシウィザード（既存検出 / 空きポート / 構築・削除）",
+      wiz_step1: "1. 既存検出・空きポート",
       wiz_step2: "2. 設定と構築",
       wiz_step3: "3. 確認と反映",
-      wiz_installed_title: "サーバー上の KuroMask プロキシ一覧",
-      wiz_no_installed: "このサーバーにはまだ KuroMask プロキシがありません。",
+      wiz_installed_title: "サーバーで検出された対応プロキシ",
+      wiz_no_installed: "このサーバーには既存の HTTP / SOCKS5 プロキシは見つかりませんでした。",
+      wiz_dup_warn: "既存のプロキシサービスが検出されました。重複作成を避けるため再利用を推奨します。",
+      wiz_force_new: "既存プロキシがあることを理解した上で追加ポートを作成する",
       wiz_free_ports: "検出された未使用ポート（クリックで選択）",
       ssh_deploy_title: "SSH リモート HTTP / SOCKS5 プロキシウィザード（推奨）",
       ssh_deploy_desc: "サーバーの空きポートを自動検出し、認証付き GOST / Python プロキシの構築とワンクリック削除を行います。",
@@ -1057,6 +1072,76 @@
     }
   }
 
+  function buildReusedProxyConfig(host, item) {
+    return {
+      enabled: true,
+      protocol: item.protocol || "http",
+      host: host,
+      port: item.port,
+      username: item.username || "",
+      password: item.password || "",
+      ssh_private_key_path: "",
+      local_bridge_enabled: true,
+      tls_mitm_forbidden: true,
+      remote_dns: true,
+    };
+  }
+
+  async function runQuickSshDetect(sshProxy, btnEl, boxEl, onReuse) {
+    if (!sshProxy.host || !sshProxy.username) {
+      toast("Please fill SSH Host and Username first", true);
+      return;
+    }
+    if (!btnEl || !boxEl) return;
+    btnEl.disabled = true;
+    btnEl.textContent = t("btn_ssh_detecting");
+    boxEl.classList.remove("hidden");
+    boxEl.innerHTML = `<div class="proxy-test-result pending">${esc(t("btn_ssh_detecting"))} (${esc(sshProxy.username)}@${esc(sshProxy.host)}:${esc(sshProxy.port || 22)})</div>`;
+    try {
+      const res = await api("/api/v1/proxy/ssh-inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ssh: sshProxy }),
+      });
+      const list = res.installed_proxies || [];
+      if (list.length === 0) {
+        boxEl.innerHTML = `<div class="proxy-test-result ok">✓ ${esc(t("wiz_no_installed"))} ${res.suggested_ports?.length ? "(Free ports: " + esc(res.suggested_ports.join(", ")) + ")" : ""}</div>`;
+      } else {
+        const rows = list
+          .map(
+            (it, idx) => `
+          <div class="installed-proxy-row">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="pill pill-sm ${it.active ? "pill-success" : "pill-warning"}">${it.active ? "Active" : "Stopped"}</span>
+              <span class="pill pill-sm ${it.kuromask_managed ? "pill-secondary" : "pill-info"}">${it.kuromask_managed ? "KuroMask" : "Existing"}</span>
+              <span class="meta-mono"><strong>${esc(it.protocol.toUpperCase())} :${it.port}</strong></span>
+              <span class="text-muted">${esc(it.engine)}${it.username ? " · " + esc(it.username) : ""}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-quick-reuse="${idx}">${esc(t("btn_ssh_reuse"))}</button>
+          </div>`
+          )
+          .join("");
+        boxEl.innerHTML = `
+          <div class="proxy-test-result warn" style="margin-bottom:6px;">⚠ ${esc(t("wiz_dup_warn"))}</div>
+          <div class="installed-proxy-list">${rows}</div>
+        `;
+        boxEl.querySelectorAll("[data-quick-reuse]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const it = list[Number(b.getAttribute("data-quick-reuse"))];
+            if (it && typeof onReuse === "function") {
+              onReuse(buildReusedProxyConfig(sshProxy.host, it), it);
+            }
+          });
+        });
+      }
+    } catch (e) {
+      boxEl.innerHTML = `<div class="proxy-test-result err">✕ ${esc(e.message || "SSH detection failed")}</div>`;
+    } finally {
+      btnEl.disabled = false;
+      btnEl.textContent = t("btn_ssh_detect");
+    }
+  }
+
   function openSshProxyWizard(sshProxy, onBack, onApply) {
     if (!sshProxy.host || !sshProxy.username) {
       toast("Please fill SSH Host and Username first", true);
@@ -1074,6 +1159,7 @@
       port: "",
       user: "",
       pass: "",
+      forceNew: false,
       deployRes: null,
       deployErr: "",
       statusMsg: "",
@@ -1093,6 +1179,9 @@
         </div>
       `;
 
+      const instList = wiz.inspect?.installed_proxies || [];
+      const hasActiveExisting = instList.some((x) => x.active);
+
       let serverSection = "";
       if (wiz.scanning) {
         serverSection = `
@@ -1101,7 +1190,7 @@
               <span>SSH: <span class="meta-mono">${esc(sshProxy.username)}@${esc(sshProxy.host)}:${esc(sshProxy.port || 22)}</span></span>
               <span class="pill pill-sm pill-info">Scanning...</span>
             </div>
-            <div class="proxy-test-result pending">Connecting via SSH to inspect OS, installed proxies, and free TCP ports...</div>
+            <div class="proxy-test-result pending">Connecting via SSH to detect existing proxies, OS, and free TCP ports...</div>
           </div>
         `;
       } else if (wiz.inspectErr) {
@@ -1123,25 +1212,36 @@
           })
           .join("");
 
-        const instList = ins.installed_proxies || [];
+        const dupBanner = hasActiveExisting
+          ? `<div class="proxy-test-result warn">⚠ ${esc(t("wiz_dup_warn"))}</div>`
+          : "";
+
         const instHtml =
           instList.length === 0
             ? `<div class="text-muted" style="font-size:12px;">${esc(t("wiz_no_installed"))}</div>`
             : `<div class="installed-proxy-list">${instList
                 .map(
-                  (it) => `
+                  (it, idx) => `
                 <div class="installed-proxy-row">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span class="pill pill-sm ${it.active ? "pill-success" : "pill-warning"}">${it.active ? "Active" : "Stopped"}</span>
+                    <span class="pill pill-sm ${it.kuromask_managed ? "pill-secondary" : "pill-info"}">${it.kuromask_managed ? "KuroMask" : "Existing"}</span>
                     <span class="meta-mono"><strong>${esc(it.protocol.toUpperCase())} :${it.port}</strong></span>
-                    <span class="text-muted">${esc(it.engine)} · ${esc(it.service_manager)}</span>
+                    <span class="text-muted">${esc(it.engine)} · ${esc(it.service_manager)}${it.username ? " · " + esc(it.username) : ""}</span>
                   </div>
-                  <button type="button" class="btn btn-sm btn-danger" data-wiz-uninst="${it.port}" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall"))}</button>
+                  <div class="form-row-inline" style="gap:6px;flex-shrink:0;">
+                    <button type="button" class="btn btn-sm btn-primary" data-wiz-reuse="${idx}">${esc(t("btn_ssh_reuse"))}</button>
+                    ${
+                      it.kuromask_managed
+                        ? `<button type="button" class="btn btn-sm btn-danger" data-wiz-uninst="${it.port}" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall"))}</button>`
+                        : ""
+                    }
+                  </div>
                 </div>`
                 )
                 .join("")}</div>`;
 
-        const showUninstallAll = instList.length > 0 || ins.gost_installed;
+        const hasKuroManaged = instList.some((x) => x.kuromask_managed) || ins.gost_installed;
 
         serverSection = `
           <div class="wiz-section">
@@ -1149,25 +1249,27 @@
               <span>${esc(ins.os_info || "Linux")} · <span class="meta-mono">${esc(ins.arch || "")}</span> · ${ins.has_systemd && ins.is_privileged ? "systemd" : "nohup"}${ins.gost_installed ? " · GOST Ready" : ""}</span>
               <button type="button" class="btn btn-sm btn-secondary" id="wiz-rescan" ${wiz.scanning ? "disabled" : ""}>${esc(t("btn_ssh_rescan"))}</button>
             </div>
+            ${dupBanner}
             <div>
-              <div class="form-label" style="margin-bottom:6px;">${esc(t("wiz_free_ports"))}</div>
-              <div class="port-chip-row">${chipsHtml || '<span class="text-muted" style="font-size:12px;">Auto on deploy</span>'}</div>
-            </div>
-            <div style="border-top:1px solid var(--outline-variant);padding-top:8px;">
               <div class="wiz-section-title" style="margin-bottom:6px;">
                 <span>${esc(t("wiz_installed_title"))} (${instList.length})</span>
                 ${
-                  showUninstallAll
+                  hasKuroManaged
                     ? `<button type="button" class="btn btn-sm btn-danger" id="wiz-uninst-all" ${wiz.uninstalling ? "disabled" : ""}>${esc(t("btn_ssh_uninstall_all"))}</button>`
                     : ""
                 }
               </div>
               ${instHtml}
             </div>
+            <div style="border-top:1px solid var(--outline-variant);padding-top:8px;">
+              <div class="form-label" style="margin-bottom:6px;">${esc(t("wiz_free_ports"))}</div>
+              <div class="port-chip-row">${chipsHtml || '<span class="text-muted" style="font-size:12px;">Auto on deploy</span>'}</div>
+            </div>
           </div>
         `;
       }
 
+      const deployBlockedByDup = hasActiveExisting && !wiz.forceNew;
       const configSection = `
         <div class="wiz-section">
           <div class="wiz-section-title"><span>${esc(t("wiz_step2"))}</span></div>
@@ -1192,8 +1294,13 @@
               <input class="form-input" id="wiz-pass" value="${esc(wiz.pass)}" placeholder="Auto-generate 20-char strong password" />
             </div>
           </div>
+          ${
+            hasActiveExisting
+              ? `<label class="check-row"><input type="checkbox" id="wiz-force-new" ${wiz.forceNew ? "checked" : ""} /> ${esc(t("wiz_force_new"))}</label>`
+              : ""
+          }
           <div class="form-row-inline" style="justify-content:flex-end;">
-            <button type="button" class="btn btn-primary" id="wiz-deploy-btn" ${wiz.deploying || wiz.scanning ? "disabled" : ""}>
+            <button type="button" class="btn btn-primary" id="wiz-deploy-btn" ${wiz.deploying || wiz.scanning || deployBlockedByDup ? "disabled" : ""}>
               ${esc(wiz.deploying ? t("btn_ssh_deploying") : t("btn_ssh_deploy_now"))}
             </button>
           </div>
@@ -1254,6 +1361,15 @@
         });
       });
 
+      $("modal-body").querySelectorAll("[data-wiz-reuse]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const it = instList[Number(btn.getAttribute("data-wiz-reuse"))];
+          if (it && typeof onApply === "function") {
+            onApply(buildReusedProxyConfig(sshProxy.host, it));
+          }
+        });
+      });
+
       $("modal-body").querySelectorAll("[data-wiz-uninst]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const p = Number(btn.getAttribute("data-wiz-uninst") || 0);
@@ -1264,6 +1380,14 @@
       const uninstAllBtn = $("wiz-uninst-all");
       if (uninstAllBtn) {
         uninstAllBtn.addEventListener("click", () => runUninstall(null, true));
+      }
+
+      const forceChk = $("wiz-force-new");
+      if (forceChk) {
+        forceChk.addEventListener("change", () => {
+          wiz.forceNew = forceChk.checked;
+          renderWizard();
+        });
       }
 
       $("wiz-proto").addEventListener("change", (e) => {
@@ -1365,6 +1489,7 @@
             proxy_port: portNum > 0 ? portNum : null,
             proxy_username: wiz.user || null,
             proxy_password: wiz.pass || null,
+            force_create_new: !!wiz.forceNew,
           }),
         });
         wiz.deployRes = res;
@@ -1471,13 +1596,17 @@
             <button type="button" class="btn btn-secondary" id="bp-pick-key">${esc(t("btn_browse"))}</button>
           </div>
           <div class="ssh-deploy-bar">
-            <div class="form-row-inline" style="justify-content:space-between;">
-              <div>
+            <div class="form-row-inline" style="justify-content:space-between;flex-wrap:wrap;">
+              <div style="flex:1;min-width:220px;">
                 <div class="ssh-deploy-bar-head">${esc(t("ssh_deploy_title"))}</div>
                 <div class="ssh-deploy-bar-desc">${esc(t("ssh_deploy_desc"))}</div>
               </div>
-              <button type="button" class="btn btn-primary" id="bp-btn-ssh-deploy" style="flex-shrink:0;">${esc(t("btn_ssh_deploy"))}</button>
+              <div class="form-row-inline" style="gap:6px;flex-shrink:0;">
+                <button type="button" class="btn btn-secondary" id="bp-btn-ssh-detect">${esc(t("btn_ssh_detect"))}</button>
+                <button type="button" class="btn btn-primary" id="bp-btn-ssh-deploy">${esc(t("btn_ssh_deploy"))}</button>
+              </div>
             </div>
+            <div id="bp-ssh-detected" class="hidden"></div>
           </div>
         </div>
         <div class="form-field full hidden" id="bp-proxy-test-res-wrap">
@@ -1543,6 +1672,13 @@
 
     $("bp-btn-test-proxy").addEventListener("click", () => {
       runProxyFormTest(readBatchProxy(), $("bp-btn-test-proxy"), $("bp-proxy-test-res-wrap"), $("bp-proxy-test-res"));
+    });
+
+    $("bp-btn-ssh-detect").addEventListener("click", () => {
+      runQuickSshDetect(readBatchProxy(), $("bp-btn-ssh-detect"), $("bp-ssh-detected"), (reused) => {
+        openBatchProxyModal(reused);
+        toast(`Reused ${reused.protocol.toUpperCase()} :${reused.port} into Batch Proxy form`, false);
+      });
     });
 
     $("bp-btn-ssh-deploy").addEventListener("click", () => {
@@ -2201,13 +2337,17 @@
             </div>
             <div class="info-box-line" style="margin-top:2px;">${esc(t("ssh_key_hint"))}</div>
             <div class="ssh-deploy-bar">
-              <div class="form-row-inline" style="justify-content:space-between;">
-                <div>
+              <div class="form-row-inline" style="justify-content:space-between;flex-wrap:wrap;">
+                <div style="flex:1;min-width:220px;">
                   <div class="ssh-deploy-bar-head">${esc(t("ssh_deploy_title"))}</div>
                   <div class="ssh-deploy-bar-desc">${esc(t("ssh_deploy_desc"))}</div>
                 </div>
-                <button type="button" class="btn btn-primary" id="ed-btn-ssh-deploy" style="flex-shrink:0;">${esc(t("btn_ssh_deploy"))}</button>
+                <div class="form-row-inline" style="gap:6px;flex-shrink:0;">
+                  <button type="button" class="btn btn-secondary" id="ed-btn-ssh-detect">${esc(t("btn_ssh_detect"))}</button>
+                  <button type="button" class="btn btn-primary" id="ed-btn-ssh-deploy">${esc(t("btn_ssh_deploy"))}</button>
+                </div>
               </div>
+              <div id="ed-ssh-detected" class="hidden"></div>
             </div>
           </div>
           <div class="form-field full hidden" id="ed-proxy-test-res-wrap">
@@ -2456,6 +2596,21 @@
       testProxyBtn.addEventListener("click", () => {
         runProxyFormTest(readEditorProxy(), testProxyBtn, $("ed-proxy-test-res-wrap"), $("ed-proxy-test-res"));
       });
+
+      const sshDetectBtn = $("ed-btn-ssh-detect");
+      if (sshDetectBtn) {
+        sshDetectBtn.addEventListener("click", () => {
+          syncCurrentEditorTabToProfile();
+          runQuickSshDetect(readEditorProxy(), sshDetectBtn, $("ed-ssh-detected"), (reused) => {
+            if (state.editor && state.editor.profile) {
+              state.editor.profile.network_and_proxy.proxy = reused;
+              state.editor.tab = "general";
+            }
+            renderEditorModal();
+            toast(`Reused ${reused.protocol.toUpperCase()} :${reused.port} into form`, false);
+          });
+        });
+      }
 
       const sshDeployBtn = $("ed-btn-ssh-deploy");
       if (sshDeployBtn) {

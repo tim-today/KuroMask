@@ -674,6 +674,9 @@ async fn test_l1_rest_api_flow() {
         kuromask::proxy::ssh_deploy::build_remote_inspect_script(&[23456, 34567]);
     assert!(inspect_script.contains("KM_INSPECT_FREE_PORTS="));
     assert!(inspect_script.contains("KM_INSPECT_OK=1"));
+    assert!(inspect_script.contains("existing-${EXT_ENGINE}"));
+    assert!(inspect_script.contains("squid"));
+    assert!(inspect_script.contains("3proxy"));
 
     let uninstall_script =
         kuromask::proxy::ssh_deploy::build_remote_uninstall_script(Some(31280), true);
