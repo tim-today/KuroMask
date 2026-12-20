@@ -1838,13 +1838,13 @@
           <button type="button" class="btn btn-secondary" id="set-browse">${esc(t("btn_browse"))}</button>
           <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
         </div>
-        <div class="form-row-inline" style="margin-top:6px;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
           ${
             cfg.system_branded_chrome
-              ? `<button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="flex:1;min-width:220px;">${esc(t("btn_use_native_chrome"))}</button>`
+              ? `<button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">${esc(t("btn_use_native_chrome"))}</button>`
               : ""
           }
-          <button type="button" class="btn btn-primary" id="set-install-cft" style="flex:1;min-width:220px;">
+          <button type="button" class="btn btn-primary" id="set-install-cft" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">
             <span id="txt-install-cft">${esc(t("btn_install_chromium"))}</span>
           </button>
         </div>
