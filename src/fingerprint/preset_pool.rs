@@ -2,10 +2,116 @@ use crate::config::*;
 use crate::fingerprint::GenerateOptions;
 use anyhow::{anyhow, Context, Result};
 use chrono::Local;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+
+/// 真实 Chrome Stable 正式发布构建池（131~134），兼顾多环境版本防关联与内核特性一致。
+const CHROME_STABLE_BUILDS: &[(&str, &str)] = &[
+    ("131", "131.0.6778.85"),
+    ("131", "131.0.6778.108"),
+    ("131", "131.0.6778.139"),
+    ("131", "131.0.6778.140"),
+    ("131", "131.0.6778.204"),
+    ("131", "131.0.6778.264"),
+    ("132", "132.0.6834.83"),
+    ("132", "132.0.6834.110"),
+    ("132", "132.0.6834.159"),
+    ("132", "132.0.6834.196"),
+    ("133", "133.0.6943.53"),
+    ("133", "133.0.6943.98"),
+    ("133", "133.0.6943.126"),
+    ("133", "133.0.6943.141"),
+    ("134", "134.0.6998.35"),
+    ("134", "134.0.6998.88"),
+    ("134", "134.0.6998.117"),
+    ("134", "134.0.6998.165"),
+];
+
+/// 按 Chromium 官方 GREASE 算法与真实 Chrome Stable 版本，为每个新建/克隆环境生成差异化且严格自洽的浏览器版本、Brands 排列与 OS 补丁版本。
+pub fn diversify_browser_identity(cfg: &mut ProfileConfig) {
+    let mut rng = rand::thread_rng();
+    let (major, full_ver) = CHROME_STABLE_BUILDS[rng.gen_range(0..CHROME_STABLE_BUILDS.len())];
+
+    let (grease_brand, grease_ver, order_idx): (&str, &str, usize) = match major {
+        "131" => {
+            if rng.gen_bool(0.5) {
+                ("Not_A Brand", "24", 0)
+            } else {
+                ("Not?A_Brand", "99", 1)
+            }
+        }
+        "132" => ("Not A(Brand", "8", 2),
+        "133" => ("Not(A:Brand", "99", 3),
+        _ => ("Not:A-Brand", "24", 4),
+    };
+    let grease_full = format!("{}.0.0.0", grease_ver);
+
+    let mk = |b: &str, v: &str| BrandVersion {
+        brand: b.to_string(),
+        version: v.to_string(),
+    };
+
+    let (brands, full_list) = match order_idx {
+        0 => (
+            vec![mk("Google Chrome", major), mk("Chromium", major), mk(grease_brand, grease_ver)],
+            vec![mk("Google Chrome", full_ver), mk("Chromium", full_ver), mk(grease_brand, &grease_full)],
+        ),
+        1 => (
+            vec![mk("Chromium", major), mk("Google Chrome", major), mk(grease_brand, grease_ver)],
+            vec![mk("Chromium", full_ver), mk("Google Chrome", full_ver), mk(grease_brand, &grease_full)],
+        ),
+        2 => (
+            vec![mk(grease_brand, grease_ver), mk("Chromium", major), mk("Google Chrome", major)],
+            vec![mk(grease_brand, &grease_full), mk("Chromium", full_ver), mk("Google Chrome", full_ver)],
+        ),
+        3 => (
+            vec![mk(grease_brand, grease_ver), mk("Google Chrome", major), mk("Chromium", major)],
+            vec![mk(grease_brand, &grease_full), mk("Google Chrome", full_ver), mk("Chromium", full_ver)],
+        ),
+        _ => (
+            vec![mk("Chromium", major), mk(grease_brand, grease_ver), mk("Google Chrome", major)],
+            vec![mk("Chromium", full_ver), mk(grease_brand, &grease_full), mk("Google Chrome", full_ver)],
+        ),
+    };
+
+    cfg.os_and_ua.browser_version = full_ver.to_string();
+    cfg.os_and_ua.client_hints.brands = brands;
+    cfg.os_and_ua.client_hints.full_version_list = full_list;
+
+    if let Some(pos) = cfg.os_and_ua.user_agent.find("Chrome/") {
+        let rest = &cfg.os_and_ua.user_agent[pos + 7..];
+        if let Some(sp) = rest.find(' ') {
+            cfg.os_and_ua.user_agent = format!(
+                "{}Chrome/{}.0.0.0{}",
+                &cfg.os_and_ua.user_agent[..pos],
+                major,
+                &rest[sp..]
+            );
+        }
+    }
+
+    match cfg.os_and_ua.target_os.to_ascii_lowercase().as_str() {
+        "macos" => {
+            const MAC_VERS: &[&str] = &["14.5.0", "14.6.1", "14.7.2", "15.1.0", "15.2.0", "15.3.1"];
+            let v = MAC_VERS[rng.gen_range(0..MAC_VERS.len())];
+            cfg.os_and_ua.os_version = v.to_string();
+            cfg.os_and_ua.client_hints.platform_version = v.to_string();
+        }
+        "windows" if cfg.os_and_ua.client_hints.platform_version.starts_with("15")
+            || cfg.os_and_ua.client_hints.platform_version.starts_with("14")
+            || cfg.os_and_ua.client_hints.platform_version.starts_with("13") =>
+        {
+            const WIN11_VERS: &[&str] = &["13.0.0", "14.0.0", "15.0.0"];
+            let v = WIN11_VERS[rng.gen_range(0..WIN11_VERS.len())];
+            cfg.os_and_ua.os_version = v.to_string();
+            cfg.os_and_ua.client_hints.platform_version = v.to_string();
+        }
+        _ => {}
+    }
+}
 
 const DEFAULT_PRESETS_JSON: &str = include_str!("default_presets.json");
 
@@ -208,6 +314,7 @@ impl PresetPoolProvider {
                 clean_locks_on_start: true,
             },
         };
+        diversify_browser_identity(&mut cfg);
         cfg.ensure_defaults(&opts.host_os, &opts.host_cjk_fonts)?;
         Ok(cfg)
     }

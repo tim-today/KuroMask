@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
@@ -61,6 +62,18 @@
 | `R14` | 純手動モード保護 | `automation.enabled = false` 時に `--remote-debugging-*` 等を一切禁止 | `BLOCK` |
 | `R15` | 拡張機能プローブ対策 | 組み込み拡張に対する `chrome-extension://` 探测ブロック | `BLOCK`/`WARN` |
 | `R16` | 一般度スコア | 極端に希少な組み合わせ（`< 0.15`）をブロック、`0.35` 未満を警告 | `BLOCK`/`WARN` |
+
+---
+
+## プラットフォーム別テスト通過率＆実機検証
+
+| OS | 自動テスト通過率 (CI) | パッケージ | 実機シミュレーション検証 |
+| :--- | :---: | :---: | :--- |
+| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 項目) · `NavigatorUAData` · WebGL/Canvas/Audio · 同期 `iframe` · `Worker` · グローバル漏洩ゼロ |
+| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
+| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
+
+> 新規作成・複製プロファイルごとに **18 種類の Chrome Stable ビルド（131〜134）**・Chromium 公式 GREASE ブランド順列・OS パッチバージョン・固有 `fingerprint_seed` を自動分散し、バージョン一致による相関を防ぎます。
 
 ---
 

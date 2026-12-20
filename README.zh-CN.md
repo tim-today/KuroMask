@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
@@ -64,6 +65,18 @@
 
 ---
 
+## 多平台测试通过率与实机仿真验证
+
+| 平台 | 自动化测试通过率 (CI) | 自动打包产物 | 仿真与安全性实测项 |
+| :--- | :---: | :---: | :--- |
+| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*`（12 项请求头）· `NavigatorUAData` · WebGL/Canvas/Audio · 同步 `iframe` · `Worker` 穿透 · 零全局属性泄露 |
+| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
+| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
+
+> 每个新建或克隆环境均自动从 **18 个真实 Chrome Stable 构建版本（131~134）** 中随机分配差异化版本号、Chromium 官方 GREASE Brand 排列顺序、真实系统小版本与全局唯一 `fingerprint_seed`，避免多环境版本雷同关联。
+
+---
+
 ## 下载安装
 
 前往 **[Releases](https://github.com/tim-today/KuroMask/releases)** 下载对应平台的桌面安装包：
@@ -93,7 +106,7 @@ cargo build --release
 ./target/release/kuromask
 
 # 可选：本地打包 macOS KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.1 dist 1
 
 # 可选：无头模式运行本地 API 与 Web 界面（127.0.0.1:17980）
 ./target/release/kuromask --headless

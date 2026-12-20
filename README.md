@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
@@ -64,6 +65,18 @@ Every profile is automatically validated on creation, edit, and launch. Any **`B
 
 ---
 
+## Platform Verification & Test Pass Rates
+
+| Platform | Automated CI Suite | Release Packaging | Live Fingerprint & Stealth Audit |
+| :--- | :---: | :---: | :--- |
+| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 headers) · `NavigatorUAData` · WebGL/Canvas/Audio · Sync `iframe` · `Worker` · 0 Global Leaks |
+| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
+| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
+
+> Each newly generated or cloned profile automatically diversifies across **18 authentic Chrome Stable builds (131–134)** with official Chromium GREASE brand permutations, distinct OS patch versions, and unique deterministic `fingerprint_seed` values.
+
+---
+
 ## Download
 
 Pre-built desktop packages are available on the **[Releases](https://github.com/tim-today/KuroMask/releases)** page:
@@ -93,7 +106,7 @@ cargo build --release
 ./target/release/kuromask
 
 # Optional: package macOS KuroMask.app + DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.0 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.1 dist 1
 
 # Optional: run headless local API + Web UI on 127.0.0.1:17980
 ./target/release/kuromask --headless

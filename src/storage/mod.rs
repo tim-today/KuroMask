@@ -208,6 +208,7 @@ impl Store {
             None => format!("{} (Clone)", src.name),
         };
         cloned.fingerprint_seed = generate_hex_seed();
+        crate::fingerprint::preset_pool::diversify_browser_identity(&mut cloned);
         cloned.created_at = now.clone();
         cloned.updated_at = now;
         cloned.storage.user_data_dir_rel = format!("profiles/{}/user_data", new_id);

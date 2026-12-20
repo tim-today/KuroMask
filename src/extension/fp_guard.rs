@@ -29,7 +29,7 @@ const FP_GUARD_MANIFEST: &str = r#"{
   "name": "KuroMask Fingerprint Runtime",
   "version": "1.0.0",
   "description": "Local per-profile fingerprint consistency runtime",
-  "permissions": ["declarativeNetRequest", "tabs", "storage"],
+  "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "tabs", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "session_saver.js"
@@ -81,43 +81,43 @@ fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
         }
     };
 
-    set_hdr("User-Agent", os.user_agent.clone());
+    set_hdr("user-agent", os.user_agent.clone());
     if !lt.accept_language.trim().is_empty() {
-        set_hdr("Accept-Language", lt.accept_language.trim().to_string());
+        set_hdr("accept-language", lt.accept_language.trim().to_string());
     }
     if !ch.brands.is_empty() {
-        set_hdr("Sec-CH-UA", format_brands_header(&ch.brands));
+        set_hdr("sec-ch-ua", format_brands_header(&ch.brands));
     }
     if !ch.full_version_list.is_empty() {
         set_hdr(
-            "Sec-CH-UA-Full-Version-List",
+            "sec-ch-ua-full-version-list",
             format_brands_header(&ch.full_version_list),
         );
     }
-    set_hdr("Sec-CH-UA-Mobile", if ch.mobile { "?1" } else { "?0" }.to_string());
+    set_hdr("sec-ch-ua-mobile", if ch.mobile { "?1" } else { "?0" }.to_string());
     if !ch.platform.trim().is_empty() {
-        set_hdr("Sec-CH-UA-Platform", format!("\"{}\"", ch.platform.trim()));
+        set_hdr("sec-ch-ua-platform", format!("\"{}\"", ch.platform.trim()));
     }
     if !ch.platform_version.trim().is_empty() {
         set_hdr(
-            "Sec-CH-UA-Platform-Version",
+            "sec-ch-ua-platform-version",
             format!("\"{}\"", ch.platform_version.trim()),
         );
     }
     if !ch.architecture.trim().is_empty() {
-        set_hdr("Sec-CH-UA-Arch", format!("\"{}\"", ch.architecture.trim()));
+        set_hdr("sec-ch-ua-arch", format!("\"{}\"", ch.architecture.trim()));
     }
     if !ch.bitness.trim().is_empty() {
-        set_hdr("Sec-CH-UA-Bitness", format!("\"{}\"", ch.bitness.trim()));
+        set_hdr("sec-ch-ua-bitness", format!("\"{}\"", ch.bitness.trim()));
     }
     if !os.browser_version.trim().is_empty() {
         set_hdr(
-            "Sec-CH-UA-Full-Version",
+            "sec-ch-ua-full-version",
             format!("\"{}\"", os.browser_version.trim()),
         );
     }
-    set_hdr("Sec-CH-UA-Model", format!("\"{}\"", ch.model.trim()));
-    set_hdr("Sec-CH-UA-WoW64", "?0".to_string());
+    set_hdr("sec-ch-ua-model", format!("\"{}\"", ch.model.trim()));
+    set_hdr("sec-ch-ua-wow64", "?0".to_string());
 
     let rules = json!([
         {
@@ -128,7 +128,6 @@ fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
                 "requestHeaders": request_headers
             },
             "condition": {
-                "urlFilter": "*",
                 "resourceTypes": [
                     "main_frame",
                     "sub_frame",
@@ -141,7 +140,6 @@ fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
                     "ping",
                     "media",
                     "websocket",
-                    "webtransport",
                     "other"
                 ]
             }
@@ -261,15 +259,15 @@ const FP_INJECT_JS: &str = r#"(function () {
   if (!CFG) return;
   try { delete globalThis.__KM_FP_CFG__; } catch (_) {}
 
+  // 使用闭包内 WeakSet 追踪已注入窗口，不在 window 上留下任何自有属性（对 getOwnPropertyNames / Symbols 完全隐形）
+  const APPLIED_REALMS = new WeakSet();
+
   // 核心引擎工厂：同时复用于主窗口、同步 iframe 与 Worker / SharedWorker 线程
-  function kmApplyFingerprintEngine(G, C, originHost) {
-    if (!G || G.__KM_APPLIED__) return;
-    try {
-      Object.defineProperty(G, "__KM_APPLIED__", {
-        value: true, configurable: false, writable: false, enumerable: false
-      });
-    } catch (_) {
-      return;
+  function kmApplyFingerprintEngine(G, C, originHost, realms) {
+    if (!G) return;
+    if (realms) {
+      if (realms.has(G)) return;
+      realms.add(G);
     }
 
     // 1. 原生函数伪装（Function.prototype.toString 精确返回 [native code]）
@@ -795,7 +793,7 @@ const FP_INJECT_JS: &str = r#"(function () {
       if (cwDesc && cwDesc.get) {
         defGetter(G.HTMLIFrameElement.prototype, "contentWindow", function () {
           const w = cwDesc.get.call(this);
-          try { if (w && !w.__KM_APPLIED__) kmApplyFingerprintEngine(w, C, originHost); } catch (_) {}
+          try { if (w && (!realms || !realms.has(w))) kmApplyFingerprintEngine(w, C, originHost, realms); } catch (_) {}
           return w;
         });
       }
@@ -803,7 +801,7 @@ const FP_INJECT_JS: &str = r#"(function () {
       if (cdDesc && cdDesc.get) {
         defGetter(G.HTMLIFrameElement.prototype, "contentDocument", function () {
           const d = cdDesc.get.call(this);
-          try { if (d && d.defaultView && !d.defaultView.__KM_APPLIED__) kmApplyFingerprintEngine(d.defaultView, C, originHost); } catch (_) {}
+          try { if (d && d.defaultView && (!realms || !realms.has(d.defaultView))) kmApplyFingerprintEngine(d.defaultView, C, originHost, realms); } catch (_) {}
           return d;
         });
       }
@@ -820,7 +818,7 @@ const FP_INJECT_JS: &str = r#"(function () {
         try {
           const isMod = options && options.type === "module";
           const absUrl = new G.URL(String(scriptURL), G.location.href).href;
-          const preamble = "(" + engineSrc + ")(self, " + cfgJson + ", " + hostJson + ");\n";
+          const preamble = "(" + engineSrc + ")(self, " + cfgJson + ", " + hostJson + ", null);\n";
           const loader = isMod
             ? preamble + "await import(" + JSON.stringify(absUrl) + ");\n"
             : preamble + "importScripts(" + JSON.stringify(absUrl) + ");\n";
@@ -838,7 +836,7 @@ const FP_INJECT_JS: &str = r#"(function () {
     }
   }
 
-  kmApplyFingerprintEngine(globalThis, CFG, (globalThis.location && globalThis.location.hostname) || "");
+  kmApplyFingerprintEngine(globalThis, CFG, (globalThis.location && globalThis.location.hostname) || "", APPLIED_REALMS);
 })();
 "#;
 

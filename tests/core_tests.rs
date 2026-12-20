@@ -714,8 +714,8 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     let rules_raw = std::fs::read_to_string(fp_dir.join("header_rules.json")).unwrap();
     let rules: serde_json::Value = serde_json::from_str(&rules_raw).unwrap();
     let hdrs = rules[0]["action"]["requestHeaders"].as_array().unwrap();
-    assert!(hdrs.iter().any(|h| h["header"] == "Sec-CH-UA-Platform" && h["value"] == "\"Windows\""));
-    assert!(hdrs.iter().any(|h| h["header"] == "Sec-CH-UA-Arch" && h["value"] == "\"x86\""));
+    assert!(hdrs.iter().any(|h| h["header"] == "sec-ch-ua-platform" && h["value"] == "\"Windows\""));
+    assert!(hdrs.iter().any(|h| h["header"] == "sec-ch-ua-arch" && h["value"] == "\"x86\""));
 
     let plan = build_launch_plan(
         &cfg,
@@ -737,4 +737,37 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     assert!(!kuromask::runtime::chromium_dl::is_branded_google_chrome(
         Path::new("/Applications/Chromium.app/Contents/MacOS/Chromium")
     ));
+
+    // Verify browser version & GREASE brand diversity across generated profiles while keeping R01~R16 valid
+    let mut distinct_versions = std::collections::HashSet::new();
+    for i in 0..12 {
+        let p = reg
+            .generate(
+                "preset_pool",
+                &GenerateOptions {
+                    name: format!("Div-{i}"),
+                    preset_id: "macos14_m2_chrome131_1440x900".into(),
+                    host_os: "macos".into(),
+                    host_cjk_fonts: vec!["PingFang SC".into()],
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let rep = validate(
+            &p,
+            &ValidationContext {
+                host_os: "macos",
+                host_cjk_fonts: &vec!["PingFang SC".into()],
+                ..Default::default()
+            },
+        );
+        assert!(!rep.blocked, "diversified profile blocked: {:?}", rep.issues);
+        distinct_versions.insert(p.os_and_ua.browser_version.clone());
+    }
+    assert!(
+        distinct_versions.len() >= 3,
+        "expected diverse browser builds across 12 profiles, got {:?}",
+        distinct_versions
+    );
 }
