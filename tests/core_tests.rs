@@ -678,6 +678,10 @@ async fn test_l1_rest_api_flow() {
     );
     assert!(deploy_script_tls.contains("PROTO=\"http+tls\""));
     assert!(deploy_script_tls.contains("PY_PROTO=\"http\""));
+    assert!(deploy_script_tls.contains("StartLimitIntervalSec=0"));
+    assert!(deploy_script_tls.contains("OOMScoreAdjust=-500"));
+    assert!(deploy_script_tls.contains("kuromask-watchdog-"));
+    assert!(deploy_script_tls.contains("@reboot"));
 
     let inspect_script =
         kuromask::proxy::ssh_deploy::build_remote_inspect_script(&[23456, 34567]);
@@ -691,6 +695,8 @@ async fn test_l1_rest_api_flow() {
         kuromask::proxy::ssh_deploy::build_remote_uninstall_script(Some(31280), true);
     assert!(uninstall_script.contains("TARGET_PORT=\"31280\""));
     assert!(uninstall_script.contains("RM_BINS=\"1\""));
+    assert!(uninstall_script.contains("kuromask-watchdog-"));
+    assert!(uninstall_script.contains("kuromask-keepalive-"));
     assert!(uninstall_script.contains("KM_UNINSTALL_OK=1"));
 
     // 6d. SSH inspect & uninstall validation

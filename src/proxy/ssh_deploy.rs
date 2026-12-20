@@ -260,8 +260,12 @@ for SF in /etc/systemd/system/kuromask-proxy-*.service; do
   if [ "$HAS_SYSTEMD" -eq 1 ] && systemctl is-active --quiet "${{BASE}}.service" 2>/dev/null; then
     ACTIVE=1
   fi
+  MGR_LABEL="systemd"
+  if [ -f "/etc/systemd/system/kuromask-watchdog-${{P}}.timer" ]; then
+    MGR_LABEL="systemd+watchdog"
+  fi
   SEEN_PORTS="${{SEEN_PORTS}}${{P}} "
-  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|systemd|${{ACTIVE}}|1|${{U_VAL}}|${{PW_VAL}}"
+  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|${{ACTIVE}}|1|${{U_VAL}}|${{PW_VAL}}"
 done
 
 # 枚举非 systemd (nohup) 运行中的 KuroMask 代理进程
@@ -299,7 +303,11 @@ if command -v ps >/dev/null 2>&1; then
       case "$SEEN_PORTS" in
         *" $P "*) continue ;;
       esac
-      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|nohup|1|1|${{U_VAL}}|${{PW_VAL}}"
+      MGR_LABEL="nohup"
+      if [ -f "$HOME/.local/bin/kuromask-keepalive-${{P}}.sh" ] || [ -f "/usr/local/bin/kuromask-keepalive-${{P}}.sh" ]; then
+        MGR_LABEL="cron+keepalive"
+      fi
+      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|1|1|${{U_VAL}}|${{PW_VAL}}"
     fi
   done
 fi
@@ -474,7 +482,7 @@ pub fn build_remote_deploy_script(
         .join(" ");
 
     format!(
-        r#"#!/bin/sh
+        r##"#!/bin/sh
 set -eu
 
 REQ_PORT="{port}"
@@ -614,7 +622,27 @@ else
 fi
 
 SVC_NAME="kuromask-proxy-${{PORT}}"
-SVC_MGR="nohup"
+SVC_MGR="keepalive"
+HC_SCRIPT="$BIN_DIR/kuromask-healthcheck.sh"
+
+# 写入通用端口保活探测脚本（检测进程存活 + 本地 TCP 端口真实可连，卡死也会自动拉起）
+HC_CONTENT='#!/bin/sh
+PORT="$1"
+SVC="$2"
+OK=0
+if command -v python3 >/dev/null 2>&1; then
+  python3 -c "import socket,sys; s=socket.create_connection((\"127.0.0.1\", int(sys.argv[1])), 3); s.close()" "$PORT" 2>/dev/null && OK=1
+elif command -v ss >/dev/null 2>&1; then
+  ss -tlnH 2>/dev/null | awk "{{print \$4}}" | awk -F: "{{print \$NF}}" | grep -qx "$PORT" && OK=1
+elif command -v netstat >/dev/null 2>&1; then
+  netstat -tln 2>/dev/null | awk "NR>2 {{print \$4}}" | awk -F: "{{print \$NF}}" | grep -qx "$PORT" && OK=1
+else
+  OK=1
+fi
+if [ "$OK" -ne 1 ] || ! systemctl is-active --quiet "${{SVC}}.service" 2>/dev/null; then
+  systemctl restart "${{SVC}}.service" >/dev/null 2>&1 || true
+fi
+'
 
 if [ "$IS_PRIV" -eq 1 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   SVC_FILE="/etc/systemd/system/${{SVC_NAME}}.service"
@@ -623,32 +651,89 @@ if [ "$IS_PRIV" -eq 1 ] && [ -d /run/systemd/system ] && command -v systemctl >/
 Description=KuroMask Remote Proxy (${{PROTO}} :${{PORT}})
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 ExecStart=${{EXEC_CMD}}
 Restart=always
-RestartSec=3
+RestartSec=2
+OOMScoreAdjust=-500
 LimitNOFILE=65535
+TimeoutStopSec=10
+KillMode=process
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
 EOF
+
+  printf '%s' "$HC_CONTENT" | $SUDO tee "$HC_SCRIPT" >/dev/null
+  $SUDO chmod 0755 "$HC_SCRIPT"
+
+  WD_SVC="/etc/systemd/system/kuromask-watchdog-${{PORT}}.service"
+  WD_TMR="/etc/systemd/system/kuromask-watchdog-${{PORT}}.timer"
+  $SUDO tee "$WD_SVC" >/dev/null <<EOF
+[Unit]
+Description=KuroMask Proxy Healthcheck Watchdog (:${{PORT}})
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${{HC_SCRIPT}} ${{PORT}} ${{SVC_NAME}}
+EOF
+  $SUDO tee "$WD_TMR" >/dev/null <<EOF
+[Unit]
+Description=KuroMask Proxy Healthcheck Timer (:${{PORT}})
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
   $SUDO systemctl daemon-reload
   $SUDO systemctl enable "${{SVC_NAME}}.service" >/dev/null 2>&1 || true
   $SUDO systemctl restart "${{SVC_NAME}}.service"
-  SVC_MGR="systemd"
+  $SUDO systemctl enable --now "kuromask-watchdog-${{PORT}}.timer" >/dev/null 2>&1 || true
+  SVC_MGR="systemd+watchdog"
 else
+  # 非 systemd / 非 root 环境：自愈守护循环脚本 + crontab @reboot 与每分钟保活巡检
+  KEEPALIVE_SH="$BIN_DIR/kuromask-keepalive-${{PORT}}.sh"
+  cat > "$KEEPALIVE_SH" <<EOF
+#!/bin/sh
+while true; do
+  ${{EXEC_CMD}}
+  sleep 2
+done
+EOF
+  chmod 0755 "$KEEPALIVE_SH"
+
   if command -v pkill >/dev/null 2>&1; then
+    pkill -f "kuromask-keepalive-${{PORT}}\.sh" 2>/dev/null || true
     pkill -f "kuromask-gost.*:${{PORT}}" 2>/dev/null || true
     pkill -f "kuromask-pyproxy.py.*--port ${{PORT}}" 2>/dev/null || true
   fi
   sleep 1
-  nohup $EXEC_CMD >/tmp/${{SVC_NAME}}.log 2>&1 </dev/null &
-  SVC_MGR="nohup"
+  nohup "$KEEPALIVE_SH" >/tmp/${{SVC_NAME}}.log 2>&1 </dev/null &
+
+  if command -v crontab >/dev/null 2>&1; then
+    CRON_TAG="# kuromask-proxy-${{PORT}}"
+    CRON_REBOOT="@reboot nohup $KEEPALIVE_SH >/tmp/${{SVC_NAME}}.log 2>&1 </dev/null & $CRON_TAG"
+    CRON_WATCH="* * * * * ps -ax -o args= 2>/dev/null | grep -F 'kuromask-keepalive-${{PORT}}.sh' | grep -qv grep || (nohup $KEEPALIVE_SH >/tmp/${{SVC_NAME}}.log 2>&1 </dev/null &) $CRON_TAG"
+    (crontab -l 2>/dev/null | grep -Fv "$CRON_TAG" || true; printf '%s\n%s\n' "$CRON_REBOOT" "$CRON_WATCH") | crontab - 2>/dev/null || true
+    SVC_MGR="cron+keepalive"
+  else
+    SVC_MGR="keepalive"
+  fi
 fi
 
-# 尽力放行主机防火墙（不因无防火墙工具而失败）
+# 尽力放行主机防火墙并持久化（确保服务器重启后端口依然开放）
 if [ "$IS_PRIV" -eq 1 ]; then
   if command -v ufw >/dev/null 2>&1 && $SUDO ufw status 2>/dev/null | grep -qi "Status: active"; then
     $SUDO ufw allow "${{PORT}}/tcp" >/dev/null 2>&1 || true
@@ -661,6 +746,11 @@ if [ "$IS_PRIV" -eq 1 ]; then
     if ! $SUDO iptables -C INPUT -p tcp --dport "${{PORT}}" -j ACCEPT >/dev/null 2>&1; then
       if $SUDO iptables -S INPUT 2>/dev/null | grep -qE -- "-P INPUT (DROP|REJECT)"; then
         $SUDO iptables -I INPUT -p tcp --dport "${{PORT}}" -j ACCEPT >/dev/null 2>&1 || true
+        if command -v netfilter-persistent >/dev/null 2>&1; then
+          $SUDO netfilter-persistent save >/dev/null 2>&1 || true
+        elif command -v service >/dev/null 2>&1; then
+          $SUDO service iptables save >/dev/null 2>&1 || true
+        fi
       fi
     fi
   fi
@@ -681,11 +771,10 @@ fi
 
 if [ "$LISTEN_OK" -ne 1 ]; then
   echo "KM_DEPLOY_ERR=Proxy process failed to bind port ${{PORT}}" >&2
-  if [ "$SVC_MGR" = "systemd" ]; then
-    $SUDO journalctl -u "${{SVC_NAME}}.service" -n 15 --no-pager >&2 || true
-  elif [ -f "/tmp/${{SVC_NAME}}.log" ]; then
-    tail -n 15 "/tmp/${{SVC_NAME}}.log" >&2 || true
-  fi
+  case "$SVC_MGR" in
+    systemd*) $SUDO journalctl -u "${{SVC_NAME}}.service" -n 15 --no-pager >&2 || true ;;
+    *) [ -f "/tmp/${{SVC_NAME}}.log" ] && tail -n 15 "/tmp/${{SVC_NAME}}.log" >&2 || true ;;
+  esac
   exit 1
 fi
 
@@ -693,7 +782,7 @@ echo "KM_DEPLOY_ENGINE=${{ENGINE}}"
 echo "KM_DEPLOY_SVC=${{SVC_MGR}}"
 echo "KM_DEPLOY_PORT=${{PORT}}"
 echo "KM_DEPLOY_OK=1"
-"#
+"##
     )
 }
 
@@ -702,7 +791,7 @@ pub fn build_remote_uninstall_script(port: Option<u16>, remove_binaries: bool) -
     let target_port = port.unwrap_or(0);
     let rm_bins = if remove_binaries { 1 } else { 0 };
     format!(
-        r#"#!/bin/sh
+        r##"#!/bin/sh
 set -u
 
 TARGET_PORT="{target_port}"
@@ -747,17 +836,34 @@ close_fw_port() {{
 remove_one_port() {{
   P="$1"
   SVC="kuromask-proxy-${{P}}"
+  # 先清理 crontab 保活/自启项，防止卸载瞬间被 cron 重新拉起
+  if command -v crontab >/dev/null 2>&1; then
+    CRON_TAG="# kuromask-proxy-${{P}}"
+    (crontab -l 2>/dev/null | grep -Fv "$CRON_TAG" || true) | crontab - 2>/dev/null || true
+  fi
   if [ "$IS_PRIV" -eq 1 ] && [ "$HAS_SYSTEMD" -eq 1 ]; then
+    $SUDO systemctl stop "kuromask-watchdog-${{P}}.timer" >/dev/null 2>&1 || true
+    $SUDO systemctl disable "kuromask-watchdog-${{P}}.timer" >/dev/null 2>&1 || true
+    $SUDO systemctl stop "kuromask-watchdog-${{P}}.service" >/dev/null 2>&1 || true
+    $SUDO rm -f "/etc/systemd/system/kuromask-watchdog-${{P}}.timer" "/etc/systemd/system/kuromask-watchdog-${{P}}.service" >/dev/null 2>&1 || true
     $SUDO systemctl stop "${{SVC}}.service" >/dev/null 2>&1 || true
     $SUDO systemctl disable "${{SVC}}.service" >/dev/null 2>&1 || true
     $SUDO rm -f "/etc/systemd/system/${{SVC}}.service" >/dev/null 2>&1 || true
   fi
+  # 先停掉自愈守护循环脚本，再停代理进程
   if command -v pkill >/dev/null 2>&1; then
+    $SUDO pkill -f "kuromask-keepalive-${{P}}\.sh" 2>/dev/null || pkill -f "kuromask-keepalive-${{P}}\.sh" 2>/dev/null || true
     $SUDO pkill -f "kuromask-gost.*:${{P}}([[:space:]]|$)" 2>/dev/null || pkill -f "kuromask-gost.*:${{P}}([[:space:]]|$)" 2>/dev/null || true
     $SUDO pkill -f "kuromask-pyproxy.py.*--port ${{P}}([[:space:]]|$)" 2>/dev/null || pkill -f "kuromask-pyproxy.py.*--port ${{P}}([[:space:]]|$)" 2>/dev/null || true
   fi
-  rm -f "/tmp/${{SVC}}.log" 2>/dev/null || true
+  if [ "$IS_PRIV" -eq 1 ]; then
+    $SUDO rm -f "/usr/local/bin/kuromask-keepalive-${{P}}.sh" >/dev/null 2>&1 || true
+  fi
+  rm -f "$HOME/.local/bin/kuromask-keepalive-${{P}}.sh" "/tmp/${{SVC}}.log" 2>/dev/null || true
   close_fw_port "$P"
+  if [ "$IS_PRIV" -eq 1 ] && command -v netfilter-persistent >/dev/null 2>&1; then
+    $SUDO netfilter-persistent save >/dev/null 2>&1 || true
+  fi
   echo "KM_UNINSTALL_PORT=${{P}}"
 }}
 
@@ -784,8 +890,12 @@ else
     SEEN="${{SEEN}}${{P}} "
     remove_one_port "$P"
   done
-  # 兜底确保无残留进程
+  # 兜底确保无残留进程与保活任务
+  if command -v crontab >/dev/null 2>&1; then
+    (crontab -l 2>/dev/null | grep -Fv "# kuromask-proxy-" || true) | crontab - 2>/dev/null || true
+  fi
   if command -v pkill >/dev/null 2>&1; then
+    $SUDO pkill -f "kuromask-keepalive-" 2>/dev/null || pkill -f "kuromask-keepalive-" 2>/dev/null || true
     $SUDO pkill -f "kuromask-gost" 2>/dev/null || pkill -f "kuromask-gost" 2>/dev/null || true
     $SUDO pkill -f "kuromask-pyproxy.py" 2>/dev/null || pkill -f "kuromask-pyproxy.py" 2>/dev/null || true
   fi
@@ -797,14 +907,14 @@ fi
 
 if [ "$RM_BINS" -eq 1 ]; then
   if [ "$IS_PRIV" -eq 1 ]; then
-    $SUDO rm -f /usr/local/bin/kuromask-gost /usr/local/bin/kuromask-pyproxy.py >/dev/null 2>&1 || true
+    $SUDO rm -f /usr/local/bin/kuromask-gost /usr/local/bin/kuromask-pyproxy.py /usr/local/bin/kuromask-healthcheck.sh /usr/local/bin/kuromask-keepalive-*.sh >/dev/null 2>&1 || true
   fi
-  rm -f "$HOME/.local/bin/kuromask-gost" "$HOME/.local/bin/kuromask-pyproxy.py" 2>/dev/null || true
+  rm -f "$HOME/.local/bin/kuromask-gost" "$HOME/.local/bin/kuromask-pyproxy.py" "$HOME/.local/bin/kuromask-healthcheck.sh" "$HOME/.local/bin/kuromask-keepalive-*.sh" 2>/dev/null || true
   echo "KM_UNINSTALL_BINS=1"
 fi
 
 echo "KM_UNINSTALL_OK=1"
-"#
+"##
     )
 }
 
@@ -840,6 +950,7 @@ def set_nodelay(writer):
     if sock is not None:
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         except Exception:
             pass
 
