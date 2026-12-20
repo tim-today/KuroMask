@@ -33,10 +33,24 @@
 
 - **完全分離されたマルチプロファイル＆タブ自動復元**: 各プロファイルに独立した `--user-data-dir`、決定論的指紋シード、Cookie を割り当て。終了時に開いていたタブを記憶し、次回起動時に自動で復元します。
 - **深層指紋エンジン＆ワンクリック Chromium 導入**: プロファイル専用の MV3 エンジンが HTTP `User-Agent` / `Sec-CH-UA*` ヘッダーと `MAIN` ワールド JS（`NavigatorUAData`・ハードウェア・画面/DPR・WebGL/WebGPU・Canvas/Audio/TextMetrics 決定論的ノイズ・フォント・タイムゾーン/DST・位置情報・WebRTC）を同期し、**同期 `iframe` および `Worker` スレッドにも貫通適用**。設定画面から **Chrome for Testing 134** をワンクリックで導入できます。
-- **ゼロ MITM マルチプロトコルブリッジ（HTTP / HTTPS / SOCKS5 / SSH）**: 認証付き **HTTP / HTTPS / SOCKS5** および純 Rust **SSH トンネル**（パスワード・OpenSSH/PEM 秘密鍵対応、リモート DNS）をローカル透過中継。TLS 復号を行わずネイティブ TLS / HTTP/2 指紋を維持します。
+- **ゼロ MITM プロキシブリッジ＆疎通テスト**: 認証付き **HTTPS (TLS) / HTTP / SOCKS5** と **SSH トンネル**をリモート DNS 付きで透過中継し、フォーム内の **テスト** ボタンで即時検証可能。TLS 復号を行わずネイティブ TLS / HTTP/2 指紋を維持します。
+- **純 Rust SSH トンネル＆ワンクリック遠隔プロキシウィザード**: 外部 `ssh` 不要の純 Rust SSH2 トンネルに加え、**3 ステップ SSH プロキシウィザード**を内蔵。サーバー上の既存プロキシ自動検出・ワンクリック再利用（重複構築防止）、空き TCP ポート自動検出、TLS 暗号化 **HTTPS (`http+tls`) / HTTP / SOCKS5** プロキシの自動構築（GOST v3 + Python フォールバック + `systemd`）とワンクリック削除に対応します。
 - **出口 IP・タイムゾーン・言語の自動整合**: 出口 IP 事前チェックでタイムゾーン・位置情報・WebRTC IP を自動整合し、`ja-JP` / `en-US` / `zh-CN` 等のブラウザ表示言語も確実に反映します。
 - **一括操作＆別マシンへの完全移行**: 複数選択による**プロキシ一括設定**および**一括バンドル ZIP 出力・復元**（設定・Cookie・ログイン状態・保存タブごと移行可能）に対応。内蔵翻訳拡張やオンデマンド自動化（`Patchright` / `nodriver` / `Zendriver`、デフォルト無効）も備えています。
 - **省スペース折りたたみ式・多言語デスクトップアプリ**: 左アイコンレールと右オンデマンド検査パネルを折りたたみ可能。**English**・**简体中文**・**日本語** をリアルタイム切替できます。
+
+---
+
+## SSH トンネル＆ワンクリック遠隔プロキシウィザード
+
+任意の Linux SSH サーバーを手作業なしで安全な出口ノードとして活用できます：
+
+| 機能 | 仕組み | 主な用途 |
+| :--- | :--- | :--- |
+| **ネイティブ SSH トンネル (`ssh`)** | 純 Rust `russh` (`ring`) による SSH2 `direct-tcpip` トンネル（パスワード・PAM・OpenSSH/PEM 秘密鍵・リモート DNS 対応、外部 CLI 不要） | サーバー構成を変更せず即座に SSH 経由で通信分離 |
+| **既存プロキシ検出＆再利用** | KuroMask 管理プロキシ（認証情報自動抽出）や既存プロキシ（`squid` / `3proxy` / `tinyproxy` / `danted` / `microsocks` / `gost` / `glider`）を検出し、重複作成を防止 | 既存サーバーのプロキシを複数プロファイルで安全に再利用 |
+| **3 ステップ自動構築ウィザード** | 未使用 TCP ポートを 5 件自動検出し、**GOST v3**（または Python 3 フォールバック）＋ 20 桁ランダム認証＋ `systemd` ＋ファイアウォール開放を自動実行してフォームへ反映 | **TLS 暗号化 HTTPS (`http+tls`)** / HTTP / SOCKS5 プロキシを高速構築 |
+| **ワンクリック削除＆ロールバック** | 単一ポートまたは全プロキシの停止・削除・ファイアウォールルール回収をワンクリック実行 | サーバーをクリーンな状態へ即時復元 |
 
 ---
 
@@ -69,11 +83,11 @@
 
 | OS | 自動テスト通過率 (CI) | パッケージ | 実機シミュレーション検証 |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 項目) · `NavigatorUAData` · WebGL/Canvas/Audio · 同期 `iframe` · `Worker` · グローバル漏洩ゼロ |
-| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
-| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
+| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 項目) · `NavigatorUAData` · WebGL/Canvas/Audio · 同期 `iframe` · `Worker` · グローバル漏洩ゼロ |
+| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
+| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
 
-> 新規作成・複製プロファイルごとに **18 種類の Chrome Stable ビルド（131〜134）**・Chromium 公式 GREASE ブランド順列・OS パッチバージョン・固有 `fingerprint_seed` を自動分散し、バージョン一致による相関を防ぎます。
+> 新規作成・複製プロファイルごとに実際の Chromium 134 エンジンとメジャーバージョンを完全一致させた **10 種類の Chrome 134 Stable パッチビルド（`134.0.6998.x`）**・公式 GREASE・OS パッチバージョン・固有 `fingerprint_seed` を自動分散し、バージョン不整合（Version Lie）を防ぎます。
 
 ---
 

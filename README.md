@@ -33,10 +33,24 @@
 
 - **Isolated Multi-Profile Workspaces & Session Persistence**: Each profile runs in its own isolated `--user-data-dir` with an independent deterministic fingerprint seed, cookies, and storage. Automatically remembers open browser tabs on close and restores them seamlessly on next launch.
 - **Deep Fingerprint Runtime & One-Click Chromium Setup**: Built-in per-profile MV3 fingerprint engine synchronizes HTTP `User-Agent` / `Sec-CH-UA*` / `Accept-Language` headers with `MAIN`-world JS (`NavigatorUAData`, hardware, screen/DPR, WebGL/WebGPU, deterministic Canvas/Audio/TextMetrics farbling, fonts, timezone/DST, geolocation, WebRTC) plus **synchronous `iframe` and `Worker` thread penetration**. Includes one-click **Chrome for Testing 134** installation right inside Settings.
-- **Zero-MITM Proxy Bridge (HTTP / HTTPS / SOCKS5 / SSH)**: Built-in local proxy bridge supports authenticated **HTTP / HTTPS / SOCKS5** and native **SSH tunnels** (password or OpenSSH/PEM private key, zero external `ssh` binary) with remote DNS — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints without MITM.
+- **Zero-MITM Proxy Bridge & Live Test**: Built-in local loopback proxy bridge supports authenticated **HTTPS (TLS) / HTTP / SOCKS5** and **SSH tunnels** with remote DNS and a one-click inline **Test** button — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints without MITM.
+- **Native SSH Tunnel & One-Click Remote Proxy Wizard**: Pure-Rust SSH2 tunnel (password / PAM / OpenSSH & PEM keys, zero external `ssh` binary) plus a built-in **3-step SSH Remote Proxy Wizard** that detects existing proxies on the server for one-click reuse (preventing duplicates), scans verified free TCP ports, deploys TLS-encrypted **HTTPS (`http+tls`) / HTTP / SOCKS5** proxies via GOST v3 (with Python fallback & `systemd`), and supports one-click uninstall with firewall cleanup.
 - **Exit IP, Timezone & Locale Alignment**: One-click exit IP preflight automatically aligns timezone, geolocation, and WebRTC IP; synchronizes browser UI and web language (`en-US`, `ja-JP`, `zh-CN`, etc.) across platforms.
 - **Batch Operations & Cross-Machine Portability**: Multi-select profiles for one-click **batch proxy configuration** and **multi-profile bundle ZIP export/import** (migrating full configs, cookies, login states, and saved tab sessions to another machine). Also supports Cookie-Editor JSON / Netscape `cookies.txt`, built-in translation extension, and optional local-only automation (`Patchright` / `nodriver` / `Zendriver`, disabled by default).
 - **Clean Collapsible Multi-Language Desktop App**: Native desktop app for macOS, Windows, and Linux with collapsible icon rail & on-demand fingerprint inspector, plus live UI switching between **English**, **简体中文**, and **日本語**.
+
+---
+
+## SSH Tunnel & One-Click Remote Proxy Wizard
+
+Turn any Linux VPS into an isolated browser exit node with zero manual server setup:
+
+| Mode / Capability | How It Works | Best For |
+| :--- | :--- | :--- |
+| **Native SSH Tunnel (`ssh`)** | Pure-Rust `russh` (`ring`) direct-tcpip multiplexing over SSH2 (password, keyboard-interactive, or OpenSSH/PEM private key, remote DNS, zero external CLI) | Instant zero-footprint exit routing through any SSH host |
+| **Existing Proxy Detection & Reuse** | Scans the SSH server for existing KuroMask proxies (auto-extracting credentials) and third-party daemons (`squid`, `3proxy`, `tinyproxy`, `danted`, `microsocks`, `gost`, `glider`), blocking accidental duplicate deployments | Reusing an already-configured VPS across multiple profiles |
+| **3-Step One-Click Deploy Wizard** | Auto-scans **5 verified free TCP ports** on the VPS, installs **GOST v3** (or zero-dependency Python 3 fallback) with 20-char random auth + `systemd` + firewall rules, verifies exit IP, and auto-fills the form | Deploying a **TLS-encrypted HTTPS (`http+tls`)**, HTTP, or SOCKS5 proxy without SSH TCP-over-TCP bottlenecks |
+| **One-Click Uninstall & Rollback** | Stops & removes individual port services or cleans all KuroMask proxies, binaries, and `ufw`/`firewalld`/`iptables` rules in one click | Clean teardown and port reclamation |
 
 ---
 
@@ -69,11 +83,11 @@ Every profile is automatically validated on creation, edit, and launch. Any **`B
 
 | Platform | Automated CI Suite | Release Packaging | Live Fingerprint & Stealth Audit |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 headers) · `NavigatorUAData` · WebGL/Canvas/Audio · Sync `iframe` · `Worker` · 0 Global Leaks |
-| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
-| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
+| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 headers) · `NavigatorUAData` · WebGL/Canvas/Audio · Sync `iframe` · `Worker` · 0 Global Leaks |
+| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
+| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
 
-> Each newly generated or cloned profile automatically diversifies across **18 authentic Chrome Stable builds (131–134)** with official Chromium GREASE brand permutations, distinct OS patch versions, and unique deterministic `fingerprint_seed` values.
+> Each newly generated or cloned profile automatically diversifies across **10 authentic Chrome 134 Stable patch builds (`134.0.6998.x`)** aligned to the real Chromium 134 engine (preventing cross-major feature-detection Version Lies), paired with official Chromium 134 GREASE brands, distinct OS patch versions, and unique deterministic `fingerprint_seed` values.
 
 ---
 
@@ -106,7 +120,7 @@ cargo build --release
 ./target/release/kuromask
 
 # Optional: package macOS KuroMask.app + DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.1 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.5 dist 1
 
 # Optional: run headless local API + Web UI on 127.0.0.1:17980
 ./target/release/kuromask --headless

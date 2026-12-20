@@ -33,10 +33,24 @@
 
 - **多环境强隔离与标签页自动恢复**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储；关闭浏览器自动记住打开的标签页，下次启动无缝恢复上次页面。
 - **全维度深度指纹仿真与一键内核安装**：内置 Profile 专属 MV3 指纹引擎，同步改写 HTTP `User-Agent` / `Sec-CH-UA*` / `Accept-Language` 请求头与 `MAIN` world JS（`NavigatorUAData`、硬件、屏幕/DPR、WebGL/WebGPU、确定性 Canvas/Audio/TextMetrics 微扰、字体、时区/DST、地理位置、WebRTC），并支持**同步 `iframe` 与 `Worker` 线程穿透**；设置内置一键下载安装 **Chrome for Testing 134**（国内高速镜像）。
-- **零 MITM 多协议代理桥（HTTP / HTTPS / SOCKS5 / SSH）**：内置本地透明转发桥，原生支持带账密 **HTTP / HTTPS / SOCKS5** 与纯 Rust **SSH 隧道代理**（支持密码及 OpenSSH/PEM 私钥，零外部 `ssh` 依赖、远端 DNS），全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
+- **零 MITM 多协议代理桥与实时连通测试**：内置本地透明转发桥，原生支持带账密 **HTTPS (TLS) / HTTP / SOCKS5** 与 **SSH 隧道**，支持远端 DNS 与表单内一键 **测试**，全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
+- **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 TLS 加密 **HTTPS (`http+tls`) / HTTP / SOCKS5** 代理（GOST v3 + Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
 - **出口 IP、时区与语言对齐**：一键预检出口 IP（含 SSH 隧道出口）并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
 - **多选批量操作与跨机完整迁移**：支持多选环境一键**批量配置网络代理**及**批量打包导出跨机迁移 Bundle ZIP**（完整保留指纹配置、代理、Cookies、登录态与已保存标签页，另一台电脑导入即可继续使用）；内置翻译扩展与按需开启的本地自动化（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
 - **极简双侧可收起多语言桌面应用**：支持 macOS、Windows、Linux 原生运行，左侧默认极简图标栏、右侧按需展开指纹检视器，界面支持 **English**、**简体中文**、**日本語** 实时切换。
+
+---
+
+## SSH 隧道与一键远端代理向导
+
+无需手工登录服务器配环境，只需一台任意 Linux SSH 主机即可秒变强隔离出口节点：
+
+| 模式 / 能力 | 实现机制 | 适用场景 |
+| :--- | :--- | :--- |
+| **原生 SSH 隧道（`ssh`）** | 纯 Rust `russh`（`ring`）SSH2 `direct-tcpip` 隧道，支持密码、PAM 与 OpenSSH/PEM 私钥、远端 DNS 解析，零外部命令行依赖 | 零服务器改动，填入 SSH 信息即刻出口隔离 |
+| **已有代理检测与一键复用** | 自动扫描服务器上已部署的 KuroMask 代理（自动提取账密复用）及其他常见代理（`squid`、`3proxy`、`tinyproxy`、`danted`、`microsocks`、`gost`、`glider`），并默认拦截重复部署 | 同一台服务器多环境复用，避免重复起多个代理 |
+| **3 步一键部署远端代理向导** | 自动探测 **5 个确认未被占用的空闲 TCP 端口**，一键部署带 20 位强随机账密的 **GOST v3**（无外网自动降级 Python 3 代理）+ `systemd` 常驻 + 防火墙放行 + 出口校验并自动回填表单 | 推荐部署 **TLS 加密 HTTPS (`http+tls`)** / HTTP / SOCKS5 代理，告别 SSH 队头阻塞与明文 DPI 阻断 |
+| **一键卸载与回滚清理** | 支持按单端口卸载或一键全量卸载，自动停服、删除 unit 与远端二进制并回收 `ufw`/`firewalld`/`iptables` 端口规则 | 干净释放服务器端口与配置，不留残留 |
 
 ---
 
@@ -69,11 +83,11 @@
 
 | 平台 | 自动化测试通过率 (CI) | 自动打包产物 | 仿真与安全性实测项 |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **8 / 8 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*`（12 项请求头）· `NavigatorUAData` · WebGL/Canvas/Audio · 同步 `iframe` · `Worker` 穿透 · 零全局属性泄露 |
-| **Windows** (`x64`) | **8 / 8 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
-| **Linux** (`x64`) | **8 / 8 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
+| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*`（12 项请求头）· `NavigatorUAData` · WebGL/Canvas/Audio · 同步 `iframe` · `Worker` 穿透 · 零全局属性泄露 |
+| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
+| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
 
-> 每个新建或克隆环境均自动从 **18 个真实 Chrome Stable 构建版本（131~134）** 中随机分配差异化版本号、Chromium 官方 GREASE Brand 排列顺序、真实系统小版本与全局唯一 `fingerprint_seed`，避免多环境版本雷同关联。
+> 每个新建或克隆环境均严格对齐真实 Chromium 134 内核主版本，从 **10 个真实 Chrome 134 Stable 补丁构建号（`134.0.6998.x`）**、Chromium 134 官方精确 GREASE、真实系统小版本与全局唯一 `fingerprint_seed` 中自动差异化分配，兼顾多环境防关联与零跨大版本 Feature Detection（Version Lie）风险。
 
 ---
 
@@ -106,7 +120,7 @@ cargo build --release
 ./target/release/kuromask
 
 # 可选：本地打包 macOS KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.1 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.1.5 dist 1
 
 # 可选：无头模式运行本地 API 与 Web 界面（127.0.0.1:17980）
 ./target/release/kuromask --headless
