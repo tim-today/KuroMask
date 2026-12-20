@@ -6,10 +6,27 @@ use std::collections::BTreeMap;
 
 pub const CURRENT_SCHEMA_VERSION: &str = "1.0.0";
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BrowserMode {
+    #[default]
+    Inherit,
+    SystemChrome,
+    ChromeForTesting,
+}
+
+impl BrowserMode {
+    pub fn is_native(self) -> bool {
+        self != Self::Inherit
+    }
+}
+
 /// 严格对应 schemas/profile_config.schema.json。
 /// 用于多指纹、多 Profile 强隔离环境管理及 Chromium C++ 补丁协议 (--fingerprint-config)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileConfig {
+    #[serde(default)]
+    pub browser_mode: BrowserMode,
     pub schema_version: String,
     pub profile_id: String,
     pub name: String,
@@ -199,6 +216,9 @@ pub struct ProxyConfig {
     pub password: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ssh_private_key_path: String,
+    /// SHA-256 of the HTTPS proxy leaf certificate (DER), obtained out of band.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tls_cert_sha256: String,
     #[serde(default = "default_true")]
     pub local_bridge_enabled: bool,
     #[serde(default = "default_true")]

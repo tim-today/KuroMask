@@ -181,6 +181,7 @@ fn build_profile_from_payload(
     overrides.insert("shortcut".to_string(), serde_json::json!("Alt+T"));
 
     let mut cfg = ProfileConfig {
+        browser_mode: Default::default(),
         schema_version: CURRENT_SCHEMA_VERSION.to_string(),
         profile_id: profile_id.clone(),
         name,
@@ -213,6 +214,7 @@ fn build_profile_from_payload(
                 username: String::new(),
                 password: String::new(),
                 ssh_private_key_path: String::new(),
+                tls_cert_sha256: String::new(),
                 local_bridge_enabled: true,
                 tls_mitm_forbidden: true,
                 remote_dns: true,

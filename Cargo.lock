@@ -2235,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "kuromask"
-version = "1.2.3"
+version = "1.2.4"
 dependencies = [
  "anyhow",
  "axum",

@@ -54,6 +54,10 @@ Turn any Linux VPS into an isolated browser exit node with zero manual server se
 
 The wizard defaults to **HTTPS (GOST `http+tls`)**. Reuse an active HTTPS proxy or keep the existing HTTP service and deploy HTTPS on a separate port. If GOST is unavailable, HTTPS deployment stops. After checking the exit IP, apply the result, save the profile and restart any running browser.
 
+Verify the SSH host key through a trusted channel and enroll it in `~/.ssh/known_hosts` before connecting. HTTPS proxies use public CA and hostname/IP validation by default. For self-signed GOST proxies, the wizard reads the leaf certificate SHA-256 over verified SSH. Inspect and save the proxy again when upgrading an old profile or after a certificate change.
+
+The Network panel distinguishes saved settings, launch details and exit checks. Its optional Google test uses the running local bridge. Legacy browser directories must have a single owner.
+
 ---
 
 ## Anti-Association Consistency Audit (`R01`~`R16`)
@@ -133,3 +137,7 @@ cargo build --release
 ## License
 
 [MIT](LICENSE)
+
+### Native browser modes
+
+Choose system Chrome or Chrome for Testing on the General tab when creating a profile. Both use separate profile data and retain proxy, WebRTC and optional debugging settings. They use browser defaults for UA, language, time zone and display and load no KuroMask extensions. The choice is fixed at creation. Existing profiles inherit global settings. Update Chrome for Testing separately. A missing browser stops launch.

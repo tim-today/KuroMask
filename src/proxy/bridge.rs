@@ -32,6 +32,9 @@ impl ProxyBridge {
             return Err(anyhow!("upstream proxy host and port are required"));
         }
 
+        if upstream.protocol.eq_ignore_ascii_case("https") && !upstream.tls_cert_sha256.is_empty() {
+            parse_cert_pin(&upstream.tls_cert_sha256)?;
+        }
         let ssh_pool = if upstream.enabled && upstream.protocol.eq_ignore_ascii_case("ssh") {
             let pool = Arc::new(SshTunnelPool::new(upstream.clone()));
             pool.connect_check().await?;
@@ -254,7 +257,7 @@ async fn handle_local_http(
 
     let (mut up_stream, req_target): (Box<dyn AsyncStream>, String) = if use_upstream_http_forward {
         let s: Box<dyn AsyncStream> = if upstream.protocol.eq_ignore_ascii_case("https") {
-            connect_upstream_https_stream(&upstream.host, upstream.port).await?
+            connect_upstream_https_stream(upstream).await?
         } else {
             let tcp = TcpStream::connect((upstream.host.as_str(), upstream.port))
                 .await
@@ -360,14 +363,7 @@ async fn dial_upstream_with_ssh(
             Ok(Box::new(s))
         }
         "https" => {
-            dial_upstream_https_connect(
-                &px.host,
-                px.port,
-                &px.username,
-                &px.password,
-                target_host,
-                target_port,
-            )
+            dial_upstream_https_connect(px, target_host, target_port)
             .await
         }
         other => Err(anyhow!("unsupported upstream proxy protocol: {}", other)),
@@ -484,50 +480,68 @@ async fn dial_upstream_http_connect(
 }
 
 #[derive(Debug)]
-struct ProxyTunnelTlsVerifier;
+struct ProxyTunnelTlsVerifier {
+    pin: [u8; 32],
+    algorithms: rustls::crypto::WebPkiSupportedAlgorithms,
+}
+
+fn parse_cert_pin(pin: &str) -> Result<[u8; 32]> {
+    let mut sha256 = [0; 32];
+    hex::decode_to_slice(pin, &mut sha256)
+        .context("Proxy certificate SHA-256 must contain 64 hexadecimal digits")?;
+    Ok(sha256)
+}
 
 impl rustls::client::danger::ServerCertVerifier for ProxyTunnelTlsVerifier {
     fn verify_server_cert(
         &self,
-        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        end_entity: &rustls::pki_types::CertificateDer<'_>,
         _intermediates: &[rustls::pki_types::CertificateDer<'_>],
         _server_name: &ServerName<'_>,
         _ocsp_response: &[u8],
         _now: rustls::pki_types::UnixTime,
     ) -> std::result::Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        let actual = ring::digest::digest(&ring::digest::SHA256, end_entity.as_ref());
+        if actual.as_ref() != self.pin {
+            return Err(rustls::Error::General(
+                "Proxy certificate changed. Verify through SSH before updating the pin".into(),
+            ));
+        }
         Ok(rustls::client::danger::ServerCertVerified::assertion())
     }
 
     fn verify_tls12_signature(
         &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
     ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+        rustls::crypto::verify_tls12_signature(
+            message, cert, dss,
+            &self.algorithms,
+        )
     }
 
     fn verify_tls13_signature(
         &self,
-        _message: &[u8],
-        _cert: &rustls::pki_types::CertificateDer<'_>,
-        _dss: &rustls::DigitallySignedStruct,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
     ) -> std::result::Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+        rustls::crypto::verify_tls13_signature(
+            message, cert, dss,
+            &self.algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        #[allow(deprecated)]
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+        self.algorithms.supported_schemes()
     }
 }
 
-async fn connect_upstream_https_stream(
-    proxy_host: &str,
-    proxy_port: u16,
-) -> Result<Box<dyn AsyncStream>> {
+pub(super) async fn connect_upstream_https_stream(px: &ProxyConfig) -> Result<Box<dyn AsyncStream>> {
+    let proxy_host = px.host.as_str();
+    let proxy_port = px.port;
     let raw = TcpStream::connect((proxy_host, proxy_port))
         .await
         .with_context(|| format!("dial https proxy {}:{}", proxy_host, proxy_port))?;
@@ -535,13 +549,17 @@ async fn connect_upstream_https_stream(
 
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
-    // 若上游 HTTPS 代理使用裸 IP（如自建 GOST http+tls 自签证书），外层隧道使用 TLS 加密但跳过 CA 域名绑定；
-    // 内层目标网站 HTTPS 仍由 Chromium BoringSSL 严格端到端校验（零 MITM）。
-    let tls_cfg = if proxy_host.parse::<IpAddr>().is_ok() {
+    // A pin authenticates the exact leaf certificate. Without it IPs and DNS names
+    // both require a trusted chain and a matching subject alternative name.
+    let tls_cfg = if !px.tls_cert_sha256.is_empty() {
+        let verifier = ProxyTunnelTlsVerifier {
+            pin: parse_cert_pin(&px.tls_cert_sha256)?,
+            algorithms: provider.signature_verification_algorithms,
+        };
         rustls::ClientConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()?
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(ProxyTunnelTlsVerifier))
+            .with_custom_certificate_verifier(Arc::new(verifier))
             .with_no_client_auth()
     } else {
         let mut root_store = rustls::RootCertStore::empty();
@@ -558,20 +576,18 @@ async fn connect_upstream_https_stream(
         ServerName::try_from(proxy_host.to_string())
             .map_err(|_| anyhow!("invalid https proxy server name"))?
     };
-    let tls_stream = connector.connect(server_name, raw).await?;
+    let tls_stream = connector.connect(server_name, raw).await
+        .map_err(|e| anyhow!("HTTPS proxy TLS handshake failed: {e}. For self-signed proxies verify and refresh the SHA-256 pin via SSH."))?;
     Ok(Box::new(tls_stream))
 }
 
 async fn dial_upstream_https_connect(
-    proxy_host: &str,
-    proxy_port: u16,
-    user: &str,
-    pass: &str,
+    px: &ProxyConfig,
     target_host: &str,
     target_port: u16,
 ) -> Result<Box<dyn AsyncStream>> {
-    let mut tls_stream = connect_upstream_https_stream(proxy_host, proxy_port).await?;
-    http_connect_handshake(&mut tls_stream, user, pass, target_host, target_port).await?;
+    let mut tls_stream = connect_upstream_https_stream(px).await?;
+    http_connect_handshake(&mut tls_stream, &px.username, &px.password, target_host, target_port).await?;
     Ok(tls_stream)
 }
 

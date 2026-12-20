@@ -150,6 +150,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         .route("/api/v1/profiles/{id}/start", post(handle_start_profile))
         .route("/api/v1/profiles/{id}/stop", post(handle_stop_profile))
         .route("/api/v1/profiles/{id}/status", get(handle_profile_status))
+        .route("/api/v1/profiles/{id}/test-google", post(handle_test_google))
         .route(
             "/api/v1/profiles/{id}/automation/run",
             post(handle_run_automation),
@@ -1024,6 +1025,7 @@ async fn handle_list_profiles(
 
 #[derive(Deserialize)]
 struct CreateProfileReq {
+    browser_mode: Option<crate::config::BrowserMode>,
     #[serde(default)]
     provider: String,
     #[serde(default)]
@@ -1080,6 +1082,9 @@ async fn handle_create_profile(
                 Err(e) => return err_json(StatusCode::BAD_REQUEST, e.to_string()),
             }
         };
+        if let Some(mode) = req.browser_mode {
+            generated.browser_mode = mode;
+        }
         if let Some(px) = req.proxy {
             generated.network_and_proxy.proxy = px;
         }
@@ -1355,6 +1360,36 @@ async fn handle_stop_profile(
         )
             .into_response(),
         Err(e) => err_json(StatusCode::CONFLICT, e.to_string()),
+    }
+}
+
+// Explicit connectivity test through the running session, never through a direct fallback.
+async fn handle_test_google(
+    State(st): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let session = st.rt_mgr.status(&id);
+    if !session.running || session.proxy_bridge_addr.is_empty() {
+        return err_json(StatusCode::CONFLICT, "No active local proxy bridge".into());
+    }
+    let started = std::time::Instant::now();
+    let result = async {
+        let proxy = reqwest::Proxy::all(format!("http://{}", session.proxy_bridge_addr))?;
+        reqwest::Client::builder()
+            .proxy(proxy)
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?
+            .get("https://www.google.com/")
+            .send()
+            .await
+    }.await;
+    match result {
+        Ok(response) => Json(json!({
+            "status": response.status().as_u16(),
+            "latency_ms": started.elapsed().as_millis(),
+        })).into_response(),
+        Err(e) => err_json(StatusCode::BAD_GATEWAY, format!("Google HTTPS: {e}")),
     }
 }
 

@@ -24,6 +24,7 @@
     "storage"
   ],
   "properties": {
+    "browser_mode": { "type": "string", "enum": ["inherit", "system_chrome", "chrome_for_testing"], "default": "inherit" },
     "schema_version": {
       "type": "string",
       "const": "1.0.0"

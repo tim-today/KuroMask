@@ -8,16 +8,23 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-pub(crate) struct SshClientHandler;
+pub(crate) struct SshClientHandler {
+    host: String,
+    port: u16,
+}
 
 impl client::Handler for SshClientHandler {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &russh::keys::PublicKeyOrCertificate,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> std::result::Result<bool, Self::Error> {
-        Ok(true)
+        Ok(russh::keys::check_known_hosts(
+            &self.host,
+            self.port,
+            &server_public_key.public_key(),
+        ).unwrap_or(false))
     }
 }
 
@@ -165,11 +172,11 @@ pub(crate) async fn connect_and_authenticate(
 
     let mut session = tokio::time::timeout(
         Duration::from_secs(15),
-        client::connect(ssh_cfg, (host, port), SshClientHandler),
+        client::connect(ssh_cfg, (host, port), SshClientHandler { host: host.into(), port }),
     )
     .await
     .map_err(|_| anyhow!("SSH connection timed out ({}:{})", host, port))?
-    .with_context(|| format!("SSH connect failed ({}:{})", host, port))?;
+    .with_context(|| format!("SSH connect failed ({}:{}). Verify the server host key in ~/.ssh/known_hosts", host, port))?;
 
     // 1. 优先尝试用户显式指定的私钥文件
     let key_path = cfg.ssh_private_key_path.trim();

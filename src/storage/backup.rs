@@ -222,7 +222,7 @@ impl Store {
         let id_exists = id_valid
             && self
                 .profile_dir(&cfg.profile_id)
-                .map(|d| d.join("profile_config.json").exists())
+                .map(|d| d.exists())
                 .unwrap_or(false);
         if !id_valid || id_exists {
             cfg.profile_id = generate_profile_id("km");

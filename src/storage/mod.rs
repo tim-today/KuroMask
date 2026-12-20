@@ -7,7 +7,7 @@ use chrono::Local;
 use regex::Regex;
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 use thiserror::Error;
 
@@ -66,27 +66,46 @@ impl Store {
     }
 
     pub fn resolve_user_data_dir(&self, cfg: &ProfileConfig) -> Result<PathBuf> {
-        let rel = if cfg.storage.user_data_dir_rel.is_empty() {
-            format!("profiles/{}/user_data", cfg.profile_id)
-        } else {
-            cfg.storage.user_data_dir_rel.clone()
-        };
-        let rel_path = Path::new(&rel);
-        if rel_path.is_absolute()
-            || rel_path
-                .components()
-                .any(|c| matches!(c, Component::ParentDir))
-        {
-            return Err(anyhow!("unsafe user_data_dir_rel {:?}", rel));
+        let mut dir = self.profile_dir(&cfg.profile_id)?;
+        let expected = format!("profiles/{}/user_data", cfg.profile_id);
+        let rel = &cfg.storage.user_data_dir_rel;
+        if !rel.is_empty() && rel != &expected {
+            // Older editors sometimes assigned a fresh ID only to the data path.
+            // Keep a unique orphan accessible, but never share another profile's data.
+            let legacy_id = rel.strip_prefix("profiles/")
+                .and_then(|v| v.strip_suffix("/user_data"))
+                .ok_or_else(|| anyhow!("Unsafe browser data directory: {rel}"))?;
+            dir = self.profile_dir(legacy_id)?;
+            if dir.join("profile_config.json").exists() || !dir.join("user_data").is_dir() {
+                return Err(anyhow!("Missing or occupied browser data directory: {rel}"));
+            }
+            let saved = self.load_locked(&cfg.profile_id)?;
+            if saved.storage.user_data_dir_rel != *rel {
+                return Err(anyhow!("Cannot assign a different profile's browser data"));
+            }
+            for entry in fs::read_dir(self.profiles_root())? {
+                let id = entry?.file_name().to_string_lossy().to_string();
+                if id != cfg.profile_id && self.load_locked(&id).is_ok_and(|other| {
+                    other.storage.user_data_dir_rel.eq_ignore_ascii_case(rel)
+                }) {
+                    return Err(anyhow!("Browser data directory shared with {id}: {rel}"));
+                }
+            }
         }
-        Ok(self.data_dir.join(rel_path))
+        let data = dir.join("user_data");
+        for path in [self.profiles_root(), dir, data.clone()] {
+            if path.is_symlink() {
+                return Err(anyhow!("Profile storage cannot be a symbolic link: {:?}", path));
+            }
+        }
+        Ok(data)
     }
 
     pub fn create(&self, cfg: &ProfileConfig) -> Result<ProfileConfig, StoreError> {
         let _guard = self.mu.write().unwrap();
         let p_dir = self.profile_dir(&cfg.profile_id)?;
         let cfg_path = p_dir.join("profile_config.json");
-        if cfg_path.exists() {
+        if cfg_path.exists() || p_dir.join("user_data").exists() {
             return Err(StoreError::AlreadyExists(cfg.profile_id.clone()));
         }
 
@@ -120,6 +139,9 @@ impl Store {
         let raw = fs::read_to_string(&cfg_path).map_err(|e| StoreError::Other(e.into()))?;
         let parsed: ProfileConfig =
             serde_json::from_str(&raw).map_err(|e| StoreError::Other(e.into()))?;
+        if parsed.profile_id != profile_id {
+            return Err(StoreError::InvalidId(parsed.profile_id));
+        }
         Ok(parsed)
     }
 
@@ -127,6 +149,11 @@ impl Store {
         let _guard = self.mu.write().unwrap();
         let existing = self.load_locked(&cfg.profile_id)?;
         let mut next = cfg.clone();
+        if next.browser_mode != existing.browser_mode {
+            return Err(StoreError::Other(anyhow!("Browser mode is fixed at creation. Create a new profile to use another mode.")));
+        }
+        // Editing or regenerating a profile must never switch its cookie store.
+        next.storage.user_data_dir_rel = existing.storage.user_data_dir_rel;
         if next.created_at.is_empty() {
             next.created_at = existing.created_at;
         }
@@ -252,6 +279,7 @@ impl Store {
             .profile_dir(&cfg.profile_id)
             .map_err(|e| anyhow!("{}", e))?;
         let mut sanitized = cfg.clone();
+        sanitized.network_and_proxy.proxy.ssh_private_key_path.clear();
         sanitized.network_and_proxy.proxy.username.clear();
         sanitized.network_and_proxy.proxy.password.clear();
         let path = p_dir.join("runtime_fingerprint.json");
@@ -262,8 +290,23 @@ impl Store {
 
 pub(crate) fn write_json_atomic<T: serde::Serialize>(path: &Path, val: &T) -> Result<()> {
     let raw = serde_json::to_string_pretty(val)?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, format!("{}\n", raw))?;
-    fs::rename(&tmp, path)?;
+    use std::io::Write;
+    let tmp = path.with_extension(format!("{}.tmp", generate_hex_seed()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let result = writeln!(file, "{raw}").and_then(|_| {
+        drop(file);
+        fs::rename(&tmp, path)
+    });
+    if let Err(e) = result {
+        let _ = fs::remove_file(tmp);
+        return Err(e.into());
+    }
     Ok(())
 }

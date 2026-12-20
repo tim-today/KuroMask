@@ -16,6 +16,8 @@ pub struct SshInspectRequest {
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledRemoteProxy {
     pub service_name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tls_cert_sha256: String,
     pub port: u16,
     pub protocol: String,
     pub engine: String,
@@ -144,6 +146,29 @@ fn normalize_ssh_cfg(raw: &ProxyConfig) -> Result<ProxyConfig> {
     Ok(ssh_cfg)
 }
 
+// This probe runs on the authenticated SSH host. Never bootstrap trust from
+// the unauthenticated public proxy connection or send credentials to it.
+const CERT_PROBE: &str = r#"
+proxy_cert_sha256() {
+  [ "$1" = "https" ] || [ "$1" = "http+tls" ] || return 0
+  case "$2" in ''|*[!0-9]*) return 0 ;; esac
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import ssl,socket,hashlib,sys
+ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+ctx.check_hostname=False
+ctx.verify_mode=ssl.CERT_NONE
+with socket.create_connection(("127.0.0.1", int(sys.argv[1])), 3) as sock:
+    with ctx.wrap_socket(sock) as tls:
+        print(hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest())' "$2" 2>/dev/null && return 0
+  fi
+  if command -v openssl >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+    timeout 4 openssl s_client -connect "127.0.0.1:$2" </dev/null 2>/dev/null |
+      openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 | tr -d :
+  fi
+  return 0
+}
+"#;
+
 /// 构建只读探测脚本：检测远端系统架构、权限、systemd、已安装的 KuroMask 代理实例，并筛选 5 个确认未被占用的空闲 TCP 端口。
 pub fn build_remote_inspect_script(candidate_ports: &[u16]) -> String {
     let candidates_str = candidate_ports
@@ -155,7 +180,7 @@ pub fn build_remote_inspect_script(candidate_ports: &[u16]) -> String {
     format!(
         r#"#!/bin/sh
 set -u
-
+{CERT_PROBE}
 OS_NAME="$(uname -s) $(uname -r)"
 if [ -r /etc/os-release ]; then
   PRETTY="$(grep -E '^PRETTY_NAME=' /etc/os-release | head -n 1 | cut -d= -f2- | tr -d '\"')"
@@ -266,7 +291,7 @@ for SF in /etc/systemd/system/kuromask-proxy-*.service; do
     MGR_LABEL="systemd+watchdog"
   fi
   SEEN_PORTS="${{SEEN_PORTS}}${{P}} "
-  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|${{ACTIVE}}|1|${{U_VAL}}|${{PW_VAL}}"
+  echo "KM_INSPECT_SVC=${{BASE}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|${{ACTIVE}}|1|${{U_VAL}}|${{PW_VAL}}|$(proxy_cert_sha256 "$PROTO" "$P")"
 done
 
 # 枚举非 systemd (nohup) 运行中的 KuroMask 代理进程
@@ -308,7 +333,7 @@ if command -v ps >/dev/null 2>&1; then
       if [ -f "$HOME/.local/bin/kuromask-keepalive-${{P}}.sh" ] || [ -f "/usr/local/bin/kuromask-keepalive-${{P}}.sh" ]; then
         MGR_LABEL="cron+keepalive"
       fi
-      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|1|1|${{U_VAL}}|${{PW_VAL}}"
+      echo "KM_INSPECT_SVC=kuromask-proxy-${{P}}|${{P}}|${{PROTO}}|${{ENGINE}}|${{MGR_LABEL}}|1|1|${{U_VAL}}|${{PW_VAL}}|$(proxy_cert_sha256 "$PROTO" "$P")"
     fi
   done
 fi
@@ -424,6 +449,7 @@ pub async fn inspect_remote_ssh_server(req: &SshInspectRequest) -> Result<SshIns
                         let password = parts.get(8).copied().unwrap_or("").to_string();
                         installed_proxies.push(InstalledRemoteProxy {
                             service_name: parts[0].to_string(),
+                            tls_cert_sha256: parts.get(9).copied().unwrap_or("").to_string(),
                             port,
                             protocol: parts[2].to_string(),
                             engine: parts[3].to_string(),
@@ -490,7 +516,7 @@ pub fn build_remote_deploy_script(
     format!(
         r##"#!/bin/sh
 set -eu
-
+{CERT_PROBE}
 REQ_PORT="{port}"
 PROTO="{gost_scheme}"
 PUSER="{username}"
@@ -788,6 +814,7 @@ if [ "$LISTEN_OK" -ne 1 ]; then
   exit 1
 fi
 
+echo "KM_DEPLOY_PIN=$(proxy_cert_sha256 "$PROTO" "$PORT")"
 echo "KM_DEPLOY_ENGINE=${{ENGINE}}"
 echo "KM_DEPLOY_SVC=${{SVC_MGR}}"
 echo "KM_DEPLOY_PORT=${{PORT}}"
@@ -1189,6 +1216,9 @@ pub async fn deploy_remote_proxy_over_ssh(
         username: proxy_user,
         password: proxy_pass,
         ssh_private_key_path: String::new(),
+        tls_cert_sha256: stdout.lines()
+            .find_map(|l| l.strip_prefix("KM_DEPLOY_PIN="))
+            .unwrap_or("").trim().to_string(),
         local_bridge_enabled: true,
         tls_mitm_forbidden: true,
         remote_dns: true,

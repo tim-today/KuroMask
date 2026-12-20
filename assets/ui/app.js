@@ -146,7 +146,17 @@
       ssh_deploy_title: "SSH proxy wizard · HTTPS recommended",
       ssh_deploy_desc: "Deploy GOST over TLS on a free port. HTTPS deployment stops if GOST is unavailable. You can also select SOCKS5.",
       ssh_key_label: "SSH Private Key Path (Optional)",
-      ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519.",
+      ssh_key_hint: "Supports password auth, OpenSSH/PEM private key (put key passphrase in Password), or default ~/.ssh/id_ed25519. SSH requires a verified host key in ~/.ssh/known_hosts.",
+      tls_pin: "HTTPS certificate SHA-256 (blank for public CA)",
+      saved_config: "Saved",
+      browser_mode: "Browser mode",
+      inherit_mode: "Use global settings",
+      system_mode: "System Chrome",
+      native_hint: "Fixed at creation. Native modes use browser defaults for UA, language, time zone and display. No KuroMask extensions. Update Chrome for Testing manually.",
+      at_launch: "At launch",
+      last_check: "Last check",
+      legacy_path: "Legacy data path",
+      test_google: "Test Google via running proxy",
     },
     "zh-CN": {
       app_subtitle: "多 Profile 强隔离 · 零 MITM 原生指纹 · 一键快速切换",
@@ -292,7 +302,17 @@
       ssh_deploy_title: "SSH 代理部署向导（推荐 HTTPS）",
       ssh_deploy_desc: "默认在空闲端口部署 GOST 加密代理。若无法安装 GOST，HTTPS 部署会停止。也可手动选择 SOCKS5。",
       ssh_key_label: "SSH 私钥文件路径（可选）",
-      ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。",
+      ssh_key_hint: "支持 SSH 密码登录、OpenSSH/PEM 私钥登录（私钥口令填在密码栏），留空则自动尝试本机 ~/.ssh/id_ed25519。 SSH 连接前请核对主机密钥并加入 ~/.ssh/known_hosts。",
+      tls_pin: "HTTPS 证书 SHA-256（公有 CA 证书可留空）",
+      saved_config: "已保存",
+      browser_mode: "浏览器模式",
+      inherit_mode: "继承全局设置",
+      system_mode: "系统 Chrome",
+      native_hint: "创建后固定。两种原生模式沿用浏览器默认 UA、语言、时区和显示设置，不加载项目扩展。Chrome for Testing 需手动更新。",
+      at_launch: "启动时",
+      last_check: "上次检测",
+      legacy_path: "历史数据目录",
+      test_google: "通过运行中的代理测试 Google",
     },
     "ja-JP": {
       app_subtitle: "独立マルチプロファイル · Zero-MITM ネイティブ TLS · 即時切替",
@@ -438,7 +458,17 @@
       ssh_deploy_title: "SSH プロキシ構築（HTTPS 推奨）",
       ssh_deploy_desc: "空きポートに GOST を構築します。GOST を導入できない場合は HTTPS の構築を停止します。SOCKS5 も選べます。",
       ssh_key_label: "SSH 秘密鍵パス（任意）",
-      ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。",
+      ssh_key_hint: "パスワード認証・OpenSSH/PEM 秘密鍵（パスフレーズはパスワード欄）および ~/.ssh/id_ed25519 に対応。 SSH 接続前にホスト鍵を検証し ~/.ssh/known_hosts に登録してください。",
+      tls_pin: "HTTPS 証明書 SHA-256（公開 CA の場合は空欄）",
+      saved_config: "保存済み",
+      browser_mode: "ブラウザモード",
+      inherit_mode: "全体設定を使用",
+      system_mode: "システム Chrome",
+      native_hint: "作成後は変更できません。ネイティブモードでは標準の UA、言語、タイムゾーン、表示設定を使用し、アプリの拡張機能を読み込みません。Chrome for Testing は手動更新が必要です。",
+      at_launch: "起動時",
+      last_check: "前回の確認",
+      legacy_path: "旧データの場所",
+      test_google: "稼働中のプロキシで Google への接続を確認",
     }
   };
 
@@ -906,10 +936,46 @@
       px.enabled && px.protocol !== "direct"
         ? `${(px.protocol || "").toUpperCase()} ${px.username ? px.username + "@" : ""}${px.host}:${px.port} (Bridge:${px.local_bridge_enabled ? "ON" : "OFF"}, RemoteDNS:${px.remote_dns ? "ON" : "OFF"})`
         : t("direct");
+    const button = $("insp-google");
+    const result = $("insp-google-result");
+    const session = [p.profile_id, st.started_at, st.proxy_bridge_addr].join("/");
+    $("insp-google-wrap").classList.toggle("hidden", !st.running || !st.proxy_bridge_addr);
+    if (button.dataset.session !== session) {
+      button.dataset.session = session;
+      result.textContent = "";
+      button.disabled = false;
+    }
+    button.onclick = async () => {
+      button.disabled = true;
+      result.textContent = t("btn_testing_proxy");
+      try {
+        const r = await api(`/api/v1/profiles/${encodeURIComponent(p.profile_id)}/test-google`, { method: "POST" });
+        if (button.dataset.session === session) result.textContent = `HTTP ${r.status} · ${r.latency_ms} ms`;
+      } catch (e) {
+        if (button.dataset.session === session) result.textContent = e.message;
+      } finally {
+        if (button.dataset.session === session) button.disabled = false;
+      }
+    };
+    const saved = $("insp-proxy").textContent;
+    const runtime = st.running && st.launch_proxy
+      ? [st.launch_engine, st.launch_proxy, st.proxy_bridge_addr, st.launch_storage].filter(Boolean).join(" · ")
+      : "";
+    const path = p.storage?.user_data_dir_rel;
+    $("insp-proxy").textContent = [
+      `${t("saved_config")} · ${saved}`,
+      runtime && `${t("at_launch")} · ${runtime}`,
+      path && path !== `profiles/${p.profile_id}/user_data` && `⚠ ${t("legacy_path")} · ${path}`,
+    ].filter(Boolean).join(" | ");
     const exitCc = pf.last_country_code || pf.last_country || "";
     $("insp-exit").textContent = pf.last_exit_ip
       ? `${pf.last_exit_ip} (${exitCc}${pf.last_city ? ", " + pf.last_city : ""})`
       : t("not_checked");
+    if (st.running && st.preflight?.exit_ip) {
+      $("insp-exit").textContent = [t("at_launch"), st.preflight.exit_ip, st.preflight.city, st.preflight.checked_at].filter(Boolean).join(" · ");
+    } else if (pf.last_exit_ip) {
+      $("insp-exit").textContent = t("last_check") + " · " + $("insp-exit").textContent;
+    }
     $("insp-tz").textContent = `${lt.intl_locale || ""} · [${(lt.languages || []).join(", ")}] · ${lt.timezone || ""} (${lt.timezone_enforcement || ""})`;
     $("insp-net-rtc").textContent = `WebRTC=${rtc.ip_handling_policy || ""} · SpoofIP=${rtc.spoofed_public_ip || "auto"} · Geo=${geo.mode || ""} (${geo.latitude || 0}, ${geo.longitude || 0}, ±${geo.accuracy || 50}m)`;
   }
@@ -1123,6 +1189,7 @@
     return {
       enabled: true,
       protocol: item.protocol,
+      tls_cert_sha256: item.tls_cert_sha256 || "",
       host: host,
       port: item.port,
       username: item.username || "",
@@ -1377,6 +1444,7 @@
               <span class="pill pill-sm ${pf ? "pill-success" : "pill-warning"}">${pf ? "Verified" : "Check Firewall"}</span>
             </div>
             <div class="info-box-mono">${esc(dp.protocol.toUpperCase())}://${esc(dp.username)}:${esc(dp.password)}@${esc(dp.host)}:${esc(dp.port)}</div>
+            ${dp.tls_cert_sha256 ? `<div class="info-box-mono">SHA-256 · ${esc(dp.tls_cert_sha256)}</div>` : ""}
             ${pfBanner}
             <div class="text-muted">${esc(t("wiz_save_hint"))}</div>
             <div class="form-row-inline" style="justify-content:flex-end;flex-wrap:wrap;">
@@ -1655,6 +1723,10 @@
           <label class="form-label">Password / Key Passphrase</label>
           <input type="password" class="form-input" id="bp-pass" value="${esc(init.password || "")}" />
         </div>
+        <div class="form-field full ${init.protocol === "https" ? "" : "hidden"}" id="bp-pin-wrap">
+          <label class="form-label" for="bp-pin">${esc(t("tls_pin"))}</label>
+          <input class="form-input" id="bp-pin" autocomplete="off" spellcheck="false" value="${esc(init.tls_cert_sha256 || "")}" />
+        </div>
         <div class="form-field full hidden" id="bp-ssh-key-wrap">
           <label class="form-label">${esc(t("ssh_key_label"))}</label>
           <div class="form-row-inline">
@@ -1695,6 +1767,7 @@
 
     const syncSshVis = () => {
       const isSsh = $("bp-proto").value === "ssh";
+      $("bp-pin-wrap").classList.toggle("hidden", $("bp-proto").value !== "https");
       $("bp-ssh-key-wrap").classList.toggle("hidden", !isSsh);
       if (isSsh && !$("bp-port").value.trim()) {
         $("bp-port").value = "22";
@@ -1729,9 +1802,10 @@
         port: portNum,
         username: $("bp-user").value.trim(),
         password: $("bp-pass").value,
+        tls_cert_sha256: proto === "https" ? $("bp-pin").value.trim() : "",
         ssh_private_key_path: proto === "ssh" ? $("bp-ssh-key").value.trim() : "",
         remote_dns: $("bp-rdns").checked,
-        local_bridge_enabled: proto === "ssh" ? true : $("bp-bridge").checked,
+        local_bridge_enabled: proto === "ssh" || (proto === "https" && $("bp-pin").value.trim()) ? true : $("bp-bridge").checked,
         tls_mitm_forbidden: true,
       };
     };
@@ -2494,6 +2568,7 @@
         .filter(Boolean);
 
     if (ed.tab === "general") {
+      p.browser_mode = val("ed-browser-mode") ?? p.browser_mode ?? "inherit";
       p.name = val("ed-name") ?? p.name;
       p.group = val("ed-group") ?? p.group;
       p.tags = csv("ed-tags");
@@ -2507,9 +2582,10 @@
       px.port = Math.max(0, Math.round(num("ed-px-port", px.port || (px.protocol === "ssh" ? 22 : 0))));
       px.username = val("ed-px-user") ?? px.username;
       px.password = val("ed-px-pass") ?? px.password;
+      px.tls_cert_sha256 = px.protocol === "https" ? (val("ed-pin") ?? px.tls_cert_sha256 ?? "").trim() : "";
       px.ssh_private_key_path = val("ed-px-ssh-key") ?? (px.ssh_private_key_path || "");
       px.remote_dns = chk("ed-px-rdns") ?? px.remote_dns;
-      px.local_bridge_enabled = px.protocol === "ssh" ? true : (chk("ed-px-bridge") ?? px.local_bridge_enabled);
+      px.local_bridge_enabled = px.protocol === "ssh" || px.tls_cert_sha256 ? true : (chk("ed-px-bridge") ?? px.local_bridge_enabled);
       p.extension_preset.builtin_translate.enabled = chk("ed-translate") ?? p.extension_preset.builtin_translate.enabled;
       p.automation.enabled = chk("ed-auto-en") ?? p.automation.enabled;
       p.automation.engine = val("ed-auto-eng") ?? p.automation.engine;
@@ -2656,6 +2732,15 @@
           <div class="form-field"><label class="form-label">Group</label><input class="form-input" id="ed-group" value="${esc(p.group)}" /></div>
           <div class="form-field"><label class="form-label">Tags (comma-separated)</label><input class="form-input" id="ed-tags" value="${esc((p.tags || []).join(", "))}" /></div>
           <div class="form-field"><label class="form-label">Notes</label><input class="form-input" id="ed-notes" value="${esc(p.notes || "")}" /></div>
+          <div class="form-field" style="grid-column:1/-1">
+            <label class="form-label" for="ed-browser-mode">${esc(t("browser_mode"))}</label>
+            <select class="form-select" id="ed-browser-mode" ${ed.isCreate ? "" : "disabled"}>
+              <option value="inherit">${esc(t("inherit_mode"))}</option>
+              <option value="system_chrome" ${p.browser_mode === "system_chrome" ? "selected" : ""}>${esc(t("system_mode"))}</option>
+              <option value="chrome_for_testing" ${p.browser_mode === "chrome_for_testing" ? "selected" : ""}>Chrome for Testing</option>
+            </select>
+            <small>${esc(t("native_hint"))}</small>
+          </div>
           <div class="form-field"><label class="form-label">Deterministic Seed</label><input class="form-input" id="ed-seed" value="${esc(p.fingerprint_seed)}" style="font-family:var(--font-mono);" /></div>
           <div class="form-field">
             <label class="form-label">Farbling Scope</label>
@@ -2684,6 +2769,10 @@
           </div>
           <div class="form-field"><label class="form-label">Username</label><input class="form-input" id="ed-px-user" value="${esc(px.username || "")}" /></div>
           <div class="form-field"><label class="form-label">Password / Key Passphrase</label><input type="password" class="form-input" id="ed-px-pass" value="${esc(px.password || "")}" /></div>
+          <div class="form-field full ${px.protocol === "https" ? "" : "hidden"}" id="ed-pin-wrap">
+            <label class="form-label" for="ed-pin">${esc(t("tls_pin"))}</label>
+            <input class="form-input" id="ed-pin" autocomplete="off" spellcheck="false" value="${esc(px.tls_cert_sha256 || "")}" />
+          </div>
           <div class="form-field full ${px.protocol === "ssh" ? "" : "hidden"}" id="ed-ssh-key-wrap">
             <label class="form-label">${esc(t("ssh_key_label"))}</label>
             <div class="form-row-inline">
@@ -2901,6 +2990,7 @@
     if (pxProto) {
       pxProto.addEventListener("change", () => {
         const isSsh = pxProto.value === "ssh";
+        $("ed-pin-wrap").classList.toggle("hidden", pxProto.value !== "https");
         const wrap = $("ed-ssh-key-wrap");
         if (wrap) wrap.classList.toggle("hidden", !isSsh);
         const portEl = $("ed-px-port");
@@ -2941,9 +3031,10 @@
           port: portNum,
           username: $("ed-px-user").value.trim(),
           password: $("ed-px-pass").value,
+          tls_cert_sha256: proto === "https" ? $("ed-pin").value.trim() : "",
           ssh_private_key_path: proto === "ssh" ? ($("ed-px-ssh-key")?.value.trim() || "") : "",
           remote_dns: $("ed-px-rdns").checked,
-          local_bridge_enabled: proto === "ssh" ? true : $("ed-px-bridge").checked,
+          local_bridge_enabled: proto === "ssh" || (proto === "https" && $("ed-pin").value.trim()) ? true : $("ed-px-bridge").checked,
           tls_mitm_forbidden: true,
         };
       };
@@ -3054,7 +3145,12 @@
       });
       const prev = ed.profile;
       const gen = res.profile;
-      gen.profile_id = ed.isCreate ? gen.profile_id : prev.profile_id;
+      gen.browser_mode = prev.browser_mode || "inherit";
+      if (!ed.isCreate) {
+        gen.profile_id = prev.profile_id;
+        gen.storage = prev.storage;
+        gen.created_at = prev.created_at;
+      }
       if (prev.name) gen.name = prev.name;
       if (prev.group) gen.group = prev.group;
       if (prev.tags && prev.tags.length) gen.tags = prev.tags;
