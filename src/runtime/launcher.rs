@@ -24,6 +24,7 @@ pub fn build_launch_plan(
         format!("--user-data-dir={}", user_data_dir.display()),
         "--no-first-run".to_string(),
         "--no-default-browser-check".to_string(),
+        "--disable-infobars".to_string(),
         "--disable-background-networking".to_string(),
         "--disable-sync".to_string(),
         "--metrics-recording-only".to_string(),
