@@ -245,13 +245,34 @@ async fn handle_local_http(
         .ok_or_else(|| anyhow!("missing host"))?
         .to_string();
     let port = parsed_url.port_or_known_default().unwrap_or(80);
-    let mut up_stream = dial_upstream_with_ssh(upstream, ssh_pool, &host, port, peer_port).await?;
 
-    let path_q = match parsed_url.query() {
-        Some(q) => format!("{}?{}", parsed_url.path(), q),
-        None => parsed_url.path().to_string(),
+    // 关键修复：当上游是 HTTP / HTTPS 代理时，明文 HTTP 请求应直接按标准代理格式转发（GET http://... + Proxy-Authorization），
+    // 绝不使用 `CONNECT host:80`（众多商用代理与跨境链路会拦截/拒绝 80 端口 CONNECT，导致浏览器输入 google.com 返回空响应）。
+    let use_upstream_http_forward = upstream.enabled
+        && (upstream.protocol.eq_ignore_ascii_case("http")
+            || upstream.protocol.eq_ignore_ascii_case("https"));
+
+    let (mut up_stream, req_target): (Box<dyn AsyncStream>, String) = if use_upstream_http_forward {
+        let s: Box<dyn AsyncStream> = if upstream.protocol.eq_ignore_ascii_case("https") {
+            connect_upstream_https_stream(&upstream.host, upstream.port).await?
+        } else {
+            let tcp = TcpStream::connect((upstream.host.as_str(), upstream.port))
+                .await
+                .with_context(|| format!("dial http proxy {}:{}", upstream.host, upstream.port))?;
+            let _ = tcp.set_nodelay(true);
+            Box::new(tcp)
+        };
+        (s, target.to_string())
+    } else {
+        let s = dial_upstream_with_ssh(upstream, ssh_pool, &host, port, peer_port).await?;
+        let path_q = match parsed_url.query() {
+            Some(q) => format!("{}?{}", parsed_url.path(), q),
+            None => parsed_url.path().to_string(),
+        };
+        (s, path_q)
     };
-    let mut forward = format!("{} {} HTTP/1.1\r\n", method, path_q);
+
+    let mut forward = format!("{} {} HTTP/1.1\r\n", method, req_target);
     for h in header_lines {
         let hl = h.to_ascii_lowercase();
         if hl.starts_with("proxy-connection:")
@@ -261,6 +282,11 @@ async fn handle_local_http(
             continue;
         }
         forward.push_str(&h);
+    }
+    if use_upstream_http_forward && (!upstream.username.is_empty() || !upstream.password.is_empty()) {
+        let cred = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:{}", upstream.username, upstream.password).as_bytes());
+        forward.push_str(&format!("Proxy-Authorization: Basic {}\r\n", cred));
     }
     forward.push_str("Connection: close\r\n\r\n");
     up_stream.write_all(forward.as_bytes()).await?;
@@ -498,13 +524,9 @@ impl rustls::client::danger::ServerCertVerifier for ProxyTunnelTlsVerifier {
     }
 }
 
-async fn dial_upstream_https_connect(
+async fn connect_upstream_https_stream(
     proxy_host: &str,
     proxy_port: u16,
-    user: &str,
-    pass: &str,
-    target_host: &str,
-    target_port: u16,
 ) -> Result<Box<dyn AsyncStream>> {
     let raw = TcpStream::connect((proxy_host, proxy_port))
         .await
@@ -536,9 +558,21 @@ async fn dial_upstream_https_connect(
         ServerName::try_from(proxy_host.to_string())
             .map_err(|_| anyhow!("invalid https proxy server name"))?
     };
-    let mut tls_stream = connector.connect(server_name, raw).await?;
-    http_connect_handshake(&mut tls_stream, user, pass, target_host, target_port).await?;
+    let tls_stream = connector.connect(server_name, raw).await?;
     Ok(Box::new(tls_stream))
+}
+
+async fn dial_upstream_https_connect(
+    proxy_host: &str,
+    proxy_port: u16,
+    user: &str,
+    pass: &str,
+    target_host: &str,
+    target_port: u16,
+) -> Result<Box<dyn AsyncStream>> {
+    let mut tls_stream = connect_upstream_https_stream(proxy_host, proxy_port).await?;
+    http_connect_handshake(&mut tls_stream, user, pass, target_host, target_port).await?;
+    Ok(tls_stream)
 }
 
 async fn http_connect_handshake<S: AsyncRead + AsyncWrite + Unpin>(
