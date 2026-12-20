@@ -212,6 +212,9 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
         "chromium_detected": chromium.is_ok(),
         "chromium_is_branded_chrome": is_branded,
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
+        "system_branded_chrome": crate::runtime::chromium_dl::detect_system_branded_chrome()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
         "recommended_cft_version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
         "listen_addr": cfg.listen_addr,
         "data_dir": cfg.data_dir,

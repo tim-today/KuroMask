@@ -5,11 +5,12 @@
     "en-US": {
       app_subtitle: "Isolated Multi-Profile Workspaces · Zero-MITM Native TLS · Instant Switching",
       status_local_only: "Local Only",
-      status_chromium_ok: "Chromium Ready",
-      status_chromium_limited: "Chrome (Install Chromium for Full FP)",
+      status_chromium_ok: "Chromium Ready (Deep FP)",
+      status_chromium_limited: "Official Chrome (Native · Google Login Safe)",
       status_chromium_missing: "Chromium Not Found",
-      btn_install_chromium: "One-Click Install Chromium 134 (Full FP)",
-      branded_chrome_warn: "Branded Google Chrome (v137+) blocks --load-extension, so Client Hints / WebGL / Canvas / Worker simulation cannot load. Click below to auto-install Chrome for Testing (fast mirror) for full deep fingerprint simulation.",
+      btn_install_chromium: "Use / Install Chrome for Testing 134 (Deep FP)",
+      btn_use_native_chrome: "Use Official Google Chrome (Zero-Hook · Google Login Safe)",
+      branded_chrome_warn: "Native Official Chrome Mode active: launches genuine signed Google Chrome with zero --load-extension / zero JS hooks (ideal for Google Sign-In & strict anti-bot sites) while keeping full isolated user-data-dir, proxy, timezone, and tab persistence.",
       btn_settings: "Settings",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
@@ -138,11 +139,12 @@
     "zh-CN": {
       app_subtitle: "多 Profile 强隔离 · 零 MITM 原生指纹 · 一键快速切换",
       status_local_only: "纯本地模式",
-      status_chromium_ok: "Chromium 就绪",
-      status_chromium_limited: "原版 Chrome（点击安装 Chromium 启用完整指纹）",
+      status_chromium_ok: "Chromium 深度指纹就绪",
+      status_chromium_limited: "官方 Chrome（原生零注入 · 推荐 Google 登录）",
       status_chromium_missing: "未探测到 Chromium",
-      btn_install_chromium: "一键下载安装 Chromium 134（国内高速镜像 · 完整指纹）",
-      branded_chrome_warn: "当前探测到的是官方品牌版 Google Chrome（137+ 版本已屏蔽 --load-extension），无法加载深层指纹仿真层（Client Hints / WebGL / Canvas / Worker）。点击下方按钮一键安装 Chrome for Testing 即可立即解锁全维度深度指纹隔离。",
+      btn_install_chromium: "切换 / 一键安装 Chrome for Testing 134（深度指纹仿真）",
+      btn_use_native_chrome: "切换为官方 Google Chrome（原生零注入 · Google 登录推荐）",
+      branded_chrome_warn: "当前已启用「官方 Chrome 原生纯净模式」：零 --load-extension、零 JS 原型钩子、零自动化标志，与正常手工打开官方 Chrome 完全一致（可正常登录 Google 账号），同时完整保留独立 user-data-dir、代理隔离、时区与标签页恢复。",
       btn_settings: "设置",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
@@ -271,11 +273,12 @@
     "ja-JP": {
       app_subtitle: "独立マルチプロファイル · Zero-MITM ネイティブ TLS · 即時切替",
       status_local_only: "ローカル専用",
-      status_chromium_ok: "Chromium 準備完了",
-      status_chromium_limited: "Chrome 制限中（Chromium 導入推奨）",
+      status_chromium_ok: "Chromium 準備完了 (深層指紋)",
+      status_chromium_limited: "公式 Chrome（ネイティブ純粋隔離 · Google ログイン推奨）",
       status_chromium_missing: "Chromium 未検出",
-      btn_install_chromium: "Chromium 134 をワンクリック導入（完全指紋対応）",
-      branded_chrome_warn: "Google Chrome 137+ は --load-extension を無効化しているため深層指紋エンジンが動作しません。下のボタンから Chrome for Testing を自動導入してください。",
+      btn_install_chromium: "Chrome for Testing 134 に切替 / 導入（深層指紋）",
+      btn_use_native_chrome: "公式 Google Chrome に切替（ゼロ注入・Google ログイン推奨）",
+      branded_chrome_warn: "公式 Chrome ネイティブモード：--load-extension や JS フックを一切使用せず、正規の Google Chrome として独立 user-data-dir・プロキシ・タイムゾーン隔離で起動します。",
       btn_settings: "設定",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
@@ -548,8 +551,8 @@
       dot.className = "dot dot-success";
       txt.textContent = t("status_chromium_ok");
     } else if (h.chromium_detected && h.chromium_is_branded_chrome) {
-      btn.className = "pill pill-warning";
-      dot.className = "dot dot-warning";
+      btn.className = "pill pill-info";
+      dot.className = "dot dot-info";
       txt.textContent = t("status_chromium_limited");
     } else {
       btn.className = "pill pill-warning";
@@ -1821,22 +1824,27 @@
 
       ${
         cfg.chromium_is_branded_chrome
-          ? `<div class="issue-card" style="border-color:var(--warning);background:var(--warning-container);">
-               <div class="issue-head text-warning">⚠ Branded Google Chrome Detected</div>
-               <div style="font-size:12px;color:var(--on-warning-container);line-height:1.5;">${esc(t("branded_chrome_warn"))}</div>
+          ? `<div class="issue-card" style="border-color:rgba(52,211,153,0.45);background:rgba(16,185,129,0.10);">
+               <div class="issue-head text-success">✓ Native Official Google Chrome Mode</div>
+               <div style="font-size:12px;color:var(--on-surface);line-height:1.5;">${esc(t("branded_chrome_warn"))}</div>
              </div>`
           : ""
       }
 
       <div class="form-field">
-        <label class="form-label">Chromium / Chrome for Testing Executable Path</label>
+        <label class="form-label">Browser Engine Executable Path</label>
         <div class="form-row-inline">
           <input type="text" class="form-input" id="set-chromium" value="${esc(cfg.chromium_path || "")}" placeholder="${esc(cfg.detected_chromium || "/Applications/Chromium.app/Contents/MacOS/Chromium")}" />
           <button type="button" class="btn btn-secondary" id="set-browse">${esc(t("btn_browse"))}</button>
           <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
         </div>
-        <div class="form-row-inline" style="margin-top:6px;">
-          <button type="button" class="btn btn-primary" id="set-install-cft" style="width:100%;">
+        <div class="form-row-inline" style="margin-top:6px;flex-wrap:wrap;">
+          ${
+            cfg.system_branded_chrome
+              ? `<button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="flex:1;min-width:220px;">${esc(t("btn_use_native_chrome"))}</button>`
+              : ""
+          }
+          <button type="button" class="btn btn-primary" id="set-install-cft" style="flex:1;min-width:220px;">
             <span id="txt-install-cft">${esc(t("btn_install_chromium"))}</span>
           </button>
         </div>
@@ -1890,6 +1898,14 @@
         toast("No Chromium binary auto-detected; click One-Click Install or browse.", true);
       }
     });
+
+    const useNativeBtn = $("set-use-native-chrome");
+    if (useNativeBtn && cfg.system_branded_chrome) {
+      useNativeBtn.addEventListener("click", () => {
+        $("set-chromium").value = cfg.system_branded_chrome;
+        toast("Switched to Official Google Chrome (click Save to apply)", false);
+      });
+    }
 
     $("set-install-cft").addEventListener("click", async () => {
       const btn = $("set-install-cft");

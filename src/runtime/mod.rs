@@ -187,25 +187,33 @@ impl RuntimeManager {
             bridge = Some(b);
         }
 
-        // 4. 准备独立 user_data 与扩展目录
+        // 4. 探测浏览器内核并准备独立 user_data 与扩展目录
+        let chromium_bin = self
+            .resolve_chromium_path()
+            .map_err(|e| (e.to_string(), None))?;
+        let is_branded_chrome = chromium_dl::is_branded_google_chrome(&chromium_bin);
+
         let ud_dir = self
             .store
             .resolve_user_data_dir(&cfg)
             .map_err(|e| (e.to_string(), None))?;
         std::fs::create_dir_all(&ud_dir).map_err(|e| (e.to_string(), None))?;
 
-        let ext_dirs = self
-            .ext_mgr
-            .prepare_profile_extensions(&cfg)
-            .map_err(|e| (format!("Prepare extensions failed: {}", e), None))?;
+        let ext_dirs = if is_branded_chrome {
+            Vec::new()
+        } else {
+            self.ext_mgr
+                .prepare_profile_extensions(&cfg)
+                .map_err(|e| (format!("Prepare extensions failed: {}", e), None))?
+        };
 
         let runtime_fp_path = self
             .store
             .write_runtime_fingerprint_config(&cfg)
             .map_err(|e| (e.to_string(), None))?;
 
-        // 5. 构建 Chromium 启动参数（含 R14 纯净断言）
-        let plan = launcher::build_launch_plan(
+        // 5. 构建浏览器启动参数（官方 Google Chrome 走原生纯净零注入模式，CfT/Chromium 走 Proxy 隐身指纹模式）
+        let plan = launcher::build_launch_plan_for_binary(
             &cfg,
             &ud_dir,
             &runtime_fp_path,
@@ -215,6 +223,7 @@ impl RuntimeManager {
                 Some(bridge_addr.as_str())
             },
             &ext_dirs,
+            is_branded_chrome,
         )
         .map_err(|e| (e.to_string(), None))?;
 
@@ -257,10 +266,7 @@ impl RuntimeManager {
             ));
         }
 
-        // 7. 探测 Chromium、清理残留孤立进程（防止 macOS 关窗残留复用失效代理端口）并清理单例锁文件
-        let chromium_bin = self
-            .resolve_chromium_path()
-            .map_err(|e| (e.to_string(), None))?;
+        // 7. 清理残留孤立进程（防止 macOS 关窗残留复用失效代理端口）并清理单例锁文件
         let _cleaned_orphans = cleanup_orphan_chromium_for_user_data_dir(&ud_dir);
         let cleaned_locks = if cfg.storage.clean_locks_on_start {
             clean_chromium_locks(&ud_dir).unwrap_or_default()

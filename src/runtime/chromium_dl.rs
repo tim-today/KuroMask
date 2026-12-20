@@ -22,6 +22,33 @@ pub fn is_branded_google_chrome(path: &Path) -> bool {
     s.contains("google chrome") || s.contains("google\\chrome\\application\\chrome.exe") || s.contains("google/chrome")
 }
 
+/// 探测本机已安装的官方签名 Google Chrome（用于原生零注入隔离模式，通过 Google 账号登录风控）。
+pub fn detect_system_branded_chrome() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let candidates = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta",
+    ];
+    #[cfg(target_os = "windows")]
+    let candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ];
+    #[cfg(target_os = "linux")]
+    let candidates = [
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/google-chrome",
+        "/opt/google/chrome/chrome",
+    ];
+    for c in candidates {
+        let p = PathBuf::from(c);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
 fn cft_platform_key() -> Result<&'static str> {
     if cfg!(target_os = "macos") {
         if cfg!(target_arch = "aarch64") {

@@ -11,7 +11,7 @@ pub struct LaunchPlan {
     pub cdp_port: u16,
 }
 
-/// 按 Profile 配置构建 Chromium 启动参数。
+/// 按 Profile 配置构建 Chromium 启动参数（兼容旧调用签名，默认非官方品牌 Chrome）。
 /// 硬约束：automation.enabled=false 时严禁出现任何调试端口或自动化标志。
 pub fn build_launch_plan(
     cfg: &ProfileConfig,
@@ -20,32 +20,57 @@ pub fn build_launch_plan(
     proxy_bridge_addr: Option<&str>,
     extension_dirs: &[PathBuf],
 ) -> Result<LaunchPlan> {
+    build_launch_plan_for_binary(
+        cfg,
+        user_data_dir,
+        runtime_fp_path,
+        proxy_bridge_addr,
+        extension_dirs,
+        false,
+    )
+}
+
+/// 按目标浏览器二进制类型构建启动参数：
+/// - `is_branded_chrome = true`（官方签名 Google Chrome）：进入「原生纯净隔离模式」，
+///   **零 `--load-extension` / 零 `--disable-infobars` / 零 `--disable-blink-features` / 零 UA 覆写**，
+///   仅保留独立 `--user-data-dir`、代理、语言与会话恢复，完美通过 Google 账号等极严风控登录校验。
+/// - `is_branded_chrome = false`（Chrome for Testing / Chromium）：加载零痕迹 Proxy 深度指纹扩展。
+pub fn build_launch_plan_for_binary(
+    cfg: &ProfileConfig,
+    user_data_dir: &Path,
+    _runtime_fp_path: &Path,
+    proxy_bridge_addr: Option<&str>,
+    extension_dirs: &[PathBuf],
+    is_branded_chrome: bool,
+) -> Result<LaunchPlan> {
     let mut args = vec![
         format!("--user-data-dir={}", user_data_dir.display()),
         "--no-first-run".to_string(),
         "--no-default-browser-check".to_string(),
-        "--disable-infobars".to_string(),
-        "--disable-background-networking".to_string(),
-        "--disable-sync".to_string(),
-        "--metrics-recording-only".to_string(),
-        "--password-store=basic".to_string(),
-        format!("--fingerprint-config={}", runtime_fp_path.display()),
     ];
+
+    if !is_branded_chrome {
+        args.push("--disable-infobars".to_string());
+        args.push("--disable-blink-features=AutomationControlled".to_string());
+        args.push("--password-store=basic".to_string());
+    }
 
     // 若已存在历史会话目录，强制恢复上次关闭前的全部标签页（即使上次通过 Stop 或 macOS 关窗退出也无缝恢复且不弹崩溃气泡）
     if user_data_dir.join("Default").join("Sessions").is_dir() {
         args.push("--restore-last-session".to_string());
     }
 
-    let ua = cfg.os_and_ua.user_agent.trim();
-    if !ua.is_empty() {
-        args.push(format!("--user-agent={}", ua));
-    }
-    if cfg.screen.device_scale_factor > 0.0 {
-        args.push(format!(
-            "--force-device-scale-factor={}",
-            cfg.screen.device_scale_factor
-        ));
+    if !is_branded_chrome {
+        let ua = cfg.os_and_ua.user_agent.trim();
+        if !ua.is_empty() {
+            args.push(format!("--user-agent={}", ua));
+        }
+        if cfg.screen.device_scale_factor > 0.0 {
+            args.push(format!(
+                "--force-device-scale-factor={}",
+                cfg.screen.device_scale_factor
+            ));
+        }
     }
 
     let tz = cfg.network_and_proxy.locale_and_timezone.timezone.trim();
@@ -88,7 +113,7 @@ pub fn build_launch_plan(
         args.push(format!("--force-webrtc-ip-handling-policy={}", webrtc_pol));
     }
 
-    if !extension_dirs.is_empty() {
+    if !is_branded_chrome && !extension_dirs.is_empty() {
         let joined = extension_dirs
             .iter()
             .map(|p| p.display().to_string())

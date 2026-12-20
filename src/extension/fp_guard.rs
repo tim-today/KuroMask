@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 为单个 Profile 动态生成专属 MV3 深度指纹仿真扩展（零外部依赖、零 web_accessible_resources）。
-/// 同时通过 declarativeNetRequest 改写 HTTP Client Hints / UA / Accept-Language 请求头，
-/// 并在 MAIN world document_start + all_frames + Worker 线程内注入全维度确定性指纹引擎。
+/// - HTTP 层：通过 declarativeNetRequest 条件匹配仅在浏览器自身携带对应 Client Hints 时按需改写（绝不向冷请求或 CORS 预检盲目注入高熵头）。
+/// - JS 层：基于原生函数 `Proxy` 透明拦截（保持 `'prototype' in fn === false`、原生 `.name`/`.length`、保留真实 C++ `NavigatorUAData` 实例且跳过已由 C++ 原生对齐的属性），兼容 Google Trusted Types CSP。
 pub fn prepare_fp_guard_extension(data_dir: &Path, cfg: &ProfileConfig) -> Result<PathBuf> {
     let dir = data_dir
         .join("profiles")
@@ -27,7 +27,7 @@ pub fn prepare_fp_guard_extension(data_dir: &Path, cfg: &ProfileConfig) -> Resul
 const FP_GUARD_MANIFEST: &str = r#"{
   "manifest_version": 3,
   "name": "KuroMask Fingerprint Runtime",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local per-profile fingerprint consistency runtime",
   "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "tabs", "storage"],
   "host_permissions": ["<all_urls>"],
@@ -60,16 +60,41 @@ const FP_GUARD_MANIFEST: &str = r#"{
 fn format_brands_header(brands: &[crate::config::BrandVersion]) -> String {
     brands
         .iter()
-        .map(|b| format!("\"{}\";v=\"{}\"", b.brand.replace('"', "\\\""), b.version.replace('"', "\\\"")))
+        .map(|b| {
+            format!(
+                "\"{}\";v=\"{}\"",
+                b.brand.replace('"', "\\\""),
+                b.version.replace('"', "\\\"")
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+const ALL_RESOURCE_TYPES: &[&str] = &[
+    "main_frame",
+    "sub_frame",
+    "stylesheet",
+    "script",
+    "image",
+    "font",
+    "object",
+    "xmlhttprequest",
+    "ping",
+    "media",
+    "websocket",
+    "other",
+];
 
 fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
     let os = &cfg.os_and_ua;
     let ch = &os.client_hints;
     let lt = &cfg.network_and_proxy.locale_and_timezone;
 
+    // 仅覆写真实 Chrome 每次导航都会原生发送的 5 个标准/低熵请求头；
+    // 绝不向未协商 Accept-CH 的冷请求或 CORS 预检盲目追加 7 个高熵 sec-ch-ua-* 尾随头，
+    // 避免触发 Google BotGuard 请求头顺序/未协商高熵头异常检测或破坏严格 CORS 预检。
+    // 高熵 Client Hints 由 JS 层 NavigatorUAData.prototype.getHighEntropyValues 精确提供。
     let mut request_headers: Vec<Value> = Vec::new();
     let mut set_hdr = |name: &str, val: String| {
         if !val.is_empty() {
@@ -81,43 +106,17 @@ fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
         }
     };
 
-    set_hdr("user-agent", os.user_agent.clone());
+    set_hdr("user-agent", os.user_agent.trim().to_string());
     if !lt.accept_language.trim().is_empty() {
         set_hdr("accept-language", lt.accept_language.trim().to_string());
     }
     if !ch.brands.is_empty() {
         set_hdr("sec-ch-ua", format_brands_header(&ch.brands));
     }
-    if !ch.full_version_list.is_empty() {
-        set_hdr(
-            "sec-ch-ua-full-version-list",
-            format_brands_header(&ch.full_version_list),
-        );
-    }
     set_hdr("sec-ch-ua-mobile", if ch.mobile { "?1" } else { "?0" }.to_string());
     if !ch.platform.trim().is_empty() {
         set_hdr("sec-ch-ua-platform", format!("\"{}\"", ch.platform.trim()));
     }
-    if !ch.platform_version.trim().is_empty() {
-        set_hdr(
-            "sec-ch-ua-platform-version",
-            format!("\"{}\"", ch.platform_version.trim()),
-        );
-    }
-    if !ch.architecture.trim().is_empty() {
-        set_hdr("sec-ch-ua-arch", format!("\"{}\"", ch.architecture.trim()));
-    }
-    if !ch.bitness.trim().is_empty() {
-        set_hdr("sec-ch-ua-bitness", format!("\"{}\"", ch.bitness.trim()));
-    }
-    if !os.browser_version.trim().is_empty() {
-        set_hdr(
-            "sec-ch-ua-full-version",
-            format!("\"{}\"", os.browser_version.trim()),
-        );
-    }
-    set_hdr("sec-ch-ua-model", format!("\"{}\"", ch.model.trim()));
-    set_hdr("sec-ch-ua-wow64", "?0".to_string());
 
     let rules = json!([
         {
@@ -128,20 +127,7 @@ fn build_header_rules_json(cfg: &ProfileConfig) -> Result<String> {
                 "requestHeaders": request_headers
             },
             "condition": {
-                "resourceTypes": [
-                    "main_frame",
-                    "sub_frame",
-                    "stylesheet",
-                    "script",
-                    "image",
-                    "font",
-                    "object",
-                    "xmlhttprequest",
-                    "ping",
-                    "media",
-                    "websocket",
-                    "other"
-                ]
+                "resourceTypes": ALL_RESOURCE_TYPES
             }
         }
     ]);
@@ -259,10 +245,9 @@ const FP_INJECT_JS: &str = r#"(function () {
   if (!CFG) return;
   try { delete globalThis.__KM_FP_CFG__; } catch (_) {}
 
-  // 使用闭包内 WeakSet 追踪已注入窗口，不在 window 上留下任何自有属性（对 getOwnPropertyNames / Symbols 完全隐形）
+  // 使用闭包内 WeakSet 追踪已注入窗口，不在 window 上留下任何自有属性
   const APPLIED_REALMS = new WeakSet();
 
-  // 核心引擎工厂：同时复用于主窗口、同步 iframe 与 Worker / SharedWorker 线程
   function kmApplyFingerprintEngine(G, C, originHost, realms) {
     if (!G) return;
     if (realms) {
@@ -270,33 +255,60 @@ const FP_INJECT_JS: &str = r#"(function () {
       realms.add(G);
     }
 
-    // 1. 原生函数伪装（Function.prototype.toString 精确返回 [native code]）
-    const nativeMap = new WeakMap();
+    // 1. 零痕迹 Proxy 原生函数包装器：
+    // 直接代理原始 C++ 函数，完美保留 'prototype' in fn === false、原生 .name/.length 与非构造语义；
+    // Function.prototype.toString 也用 Proxy 包装，使 toString.call(proxy) 返回原始 C++ 函数的 [native code]。
+    const proxyToOrig = new WeakMap();
     const origToString = G.Function.prototype.toString;
-    const maskedToString = function toString() {
-      if (nativeMap.has(this)) return nativeMap.get(this);
-      return origToString.call(this);
-    };
-    nativeMap.set(maskedToString, "function toString() { [native code] }");
+    const toStringProxy = new G.Proxy(origToString, {
+      apply(target, thisArg, args) {
+        const mapped = proxyToOrig.get(thisArg);
+        if (mapped) return Reflect.apply(target, mapped, args);
+        return Reflect.apply(target, thisArg, args);
+      }
+    });
+    proxyToOrig.set(toStringProxy, origToString);
     try {
       Object.defineProperty(G.Function.prototype, "toString", {
-        value: maskedToString, writable: true, configurable: true, enumerable: false
+        value: toStringProxy, writable: true, configurable: true, enumerable: false
       });
     } catch (_) {}
 
-    function maskFn(fn, name) {
-      const label = name || fn.name || "";
-      nativeMap.set(fn, "function " + label + "() { [native code] }");
-      try { Object.defineProperty(fn, "name", { value: label, configurable: true }); } catch (_) {}
-      return fn;
+    function wrapNativeFn(origFn, applyTrap) {
+      if (typeof origFn !== "function") return origFn;
+      const p = new G.Proxy(origFn, { apply: applyTrap });
+      proxyToOrig.set(p, origFn);
+      return p;
     }
 
-    function defGetter(obj, prop, getter) {
-      if (!obj) return;
-      const fn = maskFn(getter, "get " + prop);
+    function wrapGetter(proto, prop, computeVal) {
+      if (!proto) return;
+      const desc = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!desc || typeof desc.get !== "function") return;
+      const wrappedGet = wrapNativeFn(desc.get, function (target, thisArg, args) {
+        return computeVal(target, thisArg, args);
+      });
       try {
-        Object.defineProperty(obj, prop, {
-          get: fn, set: undefined, enumerable: true, configurable: true
+        Object.defineProperty(proto, prop, {
+          get: wrappedGet,
+          set: desc.set,
+          enumerable: desc.enumerable,
+          configurable: desc.configurable
+        });
+      } catch (_) {}
+    }
+
+    function wrapMethod(proto, prop, handler) {
+      if (!proto) return;
+      const desc = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!desc || typeof desc.value !== "function") return;
+      const wrapped = wrapNativeFn(desc.value, handler);
+      try {
+        Object.defineProperty(proto, prop, {
+          value: wrapped,
+          writable: desc.writable,
+          enumerable: desc.enumerable,
+          configurable: desc.configurable
         });
       } catch (_) {}
     }
@@ -309,7 +321,9 @@ const FP_INJECT_JS: &str = r#"(function () {
       if (parts.length >= 2) return parts.slice(-2).join(".");
       return h;
     }
-    const siteKey = C.farblingScope === "seed_only" ? "global" : extractSiteKey(originHost || (G.location && G.location.hostname) || "local");
+    const siteKey = C.farblingScope === "seed_only"
+      ? "global"
+      : extractSiteKey(originHost || (G.location && G.location.hostname) || "local");
 
     function xmur3(str) {
       let h = 1779033703 ^ str.length;
@@ -335,112 +349,135 @@ const FP_INJECT_JS: &str = r#"(function () {
       };
     }
 
-    // 3. Navigator & Client Hints (NavigatorUAData)
+    // 3. Navigator & Client Hints（按需最小化补丁：C++ 原生值已一致则完全不触碰原型）
     const navProto = G.Navigator ? G.Navigator.prototype : (G.WorkerNavigator ? G.WorkerNavigator.prototype : null);
+    const navInst = G.navigator || null;
     if (navProto) {
       const langs = Array.isArray(C.locale && C.locale.languages) && C.locale.languages.length
         ? Object.freeze(C.locale.languages.slice())
         : Object.freeze([C.locale && C.locale.intlLocale ? C.locale.intlLocale : "en-US"]);
       const primaryLang = langs[0];
 
-      if (C.userAgent) {
-        defGetter(navProto, "userAgent", function () { return C.userAgent; });
+      if (C.userAgent && (!navInst || navInst.userAgent !== C.userAgent)) {
+        wrapGetter(navProto, "userAgent", function () { return C.userAgent; });
         const appVer = C.userAgent.startsWith("Mozilla/") ? C.userAgent.slice(8) : C.userAgent;
-        defGetter(navProto, "appVersion", function () { return appVer; });
+        wrapGetter(navProto, "appVersion", function () { return appVer; });
       }
-      if (C.navigatorPlatform) {
-        defGetter(navProto, "platform", function () { return C.navigatorPlatform; });
+      if (C.navigatorPlatform && (!navInst || navInst.platform !== C.navigatorPlatform)) {
+        wrapGetter(navProto, "platform", function () { return C.navigatorPlatform; });
       }
-      defGetter(navProto, "language", function () { return primaryLang; });
-      defGetter(navProto, "languages", function () { return langs; });
-      defGetter(navProto, "webdriver", function () { return false; });
+      if (!navInst || navInst.language !== primaryLang) {
+        wrapGetter(navProto, "language", function () { return primaryLang; });
+      }
+      if (!navInst || !Array.isArray(navInst.languages) || navInst.languages.join(",") !== langs.join(",")) {
+        wrapGetter(navProto, "languages", function () { return langs; });
+      }
+      // 仅当原生 webdriver 不为 false 时才干预；纯净手工模式下原生已是 false，绝不多余覆盖
+      if (navInst && navInst.webdriver !== false) {
+        wrapGetter(navProto, "webdriver", function () { return false; });
+      }
       if (C.hardware) {
-        if (C.hardware.concurrency > 0) {
-          defGetter(navProto, "hardwareConcurrency", function () { return C.hardware.concurrency; });
+        if (C.hardware.concurrency > 0 && (!navInst || navInst.hardwareConcurrency !== C.hardware.concurrency)) {
+          wrapGetter(navProto, "hardwareConcurrency", function () { return C.hardware.concurrency; });
         }
-        if (C.hardware.deviceMemory > 0) {
-          defGetter(navProto, "deviceMemory", function () { return C.hardware.deviceMemory; });
+        if (C.hardware.deviceMemory > 0 && (!navInst || navInst.deviceMemory !== C.hardware.deviceMemory)) {
+          wrapGetter(navProto, "deviceMemory", function () { return C.hardware.deviceMemory; });
         }
-        if (typeof C.hardware.maxTouchPoints === "number") {
-          defGetter(navProto, "maxTouchPoints", function () { return C.hardware.maxTouchPoints; });
+        if (typeof C.hardware.maxTouchPoints === "number" && (!navInst || navInst.maxTouchPoints !== C.hardware.maxTouchPoints)) {
+          wrapGetter(navProto, "maxTouchPoints", function () { return C.hardware.maxTouchPoints; });
         }
       }
 
-      // 构造逼真的 NavigatorUAData 实例（保留原生原型链）
-      if (C.clientHints) {
+      // 保留真实 C++ navigator.userAgentData 宿主对象（Object.getOwnPropertyNames 为 [] 且通过全部 C++ Brand Check），
+      // 仅通过 Proxy 在 NavigatorUAData.prototype 上改写返回数据
+      if (C.clientHints && G.NavigatorUAData && G.NavigatorUAData.prototype) {
         const ch = C.clientHints;
-        const uaDataProto = G.NavigatorUAData ? G.NavigatorUAData.prototype : Object.prototype;
-        const fakeUAData = Object.create(uaDataProto);
-        const brandsFrozen = Object.freeze((ch.brands || []).map(function (b) {
-          return Object.freeze({ brand: String(b.brand), version: String(b.version) });
-        }));
-        const fullListFrozen = Object.freeze((ch.fullVersionList || []).map(function (b) {
-          return Object.freeze({ brand: String(b.brand), version: String(b.version) });
-        }));
+        const uaProto = G.NavigatorUAData.prototype;
+        const brandsCopy = function () {
+          return (ch.brands || []).map(function (b) {
+            return { brand: String(b.brand), version: String(b.version) };
+          });
+        };
+        const fullListCopy = function () {
+          return (ch.fullVersionList || []).map(function (b) {
+            return { brand: String(b.brand), version: String(b.version) };
+          });
+        };
 
-        defGetter(fakeUAData, "brands", function () { return brandsFrozen; });
-        defGetter(fakeUAData, "mobile", function () { return !!ch.mobile; });
-        defGetter(fakeUAData, "platform", function () { return String(ch.platform || ""); });
-
-        const getHEV = maskFn(function getHighEntropyValues(hints) {
-          const out = {
-            brands: brandsFrozen.map(function (b) { return { brand: b.brand, version: b.version }; }),
-            mobile: !!ch.mobile,
-            platform: String(ch.platform || "")
-          };
-          const list = Array.isArray(hints) ? hints : [];
-          for (let i = 0; i < list.length; i++) {
-            const k = list[i];
-            if (k === "architecture") out.architecture = String(ch.architecture || "");
-            else if (k === "bitness") out.bitness = String(ch.bitness || "");
-            else if (k === "brands") out.brands = brandsFrozen.map(function (b) { return { brand: b.brand, version: b.version }; });
-            else if (k === "fullVersionList") out.fullVersionList = fullListFrozen.map(function (b) { return { brand: b.brand, version: b.version }; });
-            else if (k === "mobile") out.mobile = !!ch.mobile;
-            else if (k === "model") out.model = String(ch.model || "");
-            else if (k === "platform") out.platform = String(ch.platform || "");
-            else if (k === "platformVersion") out.platformVersion = String(ch.platformVersion || "");
-            else if (k === "uaFullVersion") out.uaFullVersion = String(ch.uaFullVersion || C.browserVersion || "");
-            else if (k === "wow64") out.wow64 = !!ch.wow64;
-            else if (k === "formFactors") out.formFactors = ["Desktop"];
-          }
-          return Promise.resolve(out);
-        }, "getHighEntropyValues");
-
-        const toJsonFn = maskFn(function toJSON() {
+        wrapGetter(uaProto, "brands", function (target, thisArg, args) {
+          Reflect.apply(target, thisArg, args); // 保留原生 Illegal invocation 品牌校验
+          return brandsCopy();
+        });
+        wrapGetter(uaProto, "mobile", function (target, thisArg, args) {
+          Reflect.apply(target, thisArg, args);
+          return !!ch.mobile;
+        });
+        wrapGetter(uaProto, "platform", function (target, thisArg, args) {
+          Reflect.apply(target, thisArg, args);
+          return String(ch.platform || "");
+        });
+        wrapMethod(uaProto, "getHighEntropyValues", function (target, thisArg, args) {
+          // 调用原生方法校验接收者与参数合法性，再返回对齐后的高熵对象
+          return Reflect.apply(target, thisArg, args).then(function (origOut) {
+            const out = Object.assign({}, origOut, {
+              brands: brandsCopy(),
+              mobile: !!ch.mobile,
+              platform: String(ch.platform || "")
+            });
+            const list = Array.isArray(args[0]) ? args[0] : [];
+            for (let i = 0; i < list.length; i++) {
+              const k = list[i];
+              if (k === "architecture") out.architecture = String(ch.architecture || "");
+              else if (k === "bitness") out.bitness = String(ch.bitness || "");
+              else if (k === "brands") out.brands = brandsCopy();
+              else if (k === "fullVersionList") out.fullVersionList = fullListCopy();
+              else if (k === "mobile") out.mobile = !!ch.mobile;
+              else if (k === "model") out.model = String(ch.model || "");
+              else if (k === "platform") out.platform = String(ch.platform || "");
+              else if (k === "platformVersion") out.platformVersion = String(ch.platformVersion || "");
+              else if (k === "uaFullVersion") out.uaFullVersion = String(ch.uaFullVersion || C.browserVersion || "");
+              else if (k === "wow64") out.wow64 = !!ch.wow64;
+              else if (k === "formFactors") out.formFactors = ["Desktop"];
+            }
+            return out;
+          });
+        });
+        wrapMethod(uaProto, "toJSON", function (target, thisArg, args) {
+          Reflect.apply(target, thisArg, args);
           return {
-            brands: brandsFrozen.map(function (b) { return { brand: b.brand, version: b.version }; }),
+            brands: brandsCopy(),
             mobile: !!ch.mobile,
             platform: String(ch.platform || "")
           };
-        }, "toJSON");
-
-        try {
-          Object.defineProperty(fakeUAData, "getHighEntropyValues", { value: getHEV, enumerable: true, configurable: true, writable: true });
-          Object.defineProperty(fakeUAData, "toJSON", { value: toJsonFn, enumerable: true, configurable: true, writable: true });
-        } catch (_) {}
-
-        defGetter(navProto, "userAgentData", function () { return fakeUAData; });
+        });
       }
     }
 
-    // 4. Screen & Display
+    // 4. Screen & Display（与原生一致时不触碰）
     if (C.screen && G.Screen && G.Screen.prototype) {
       const sp = G.Screen.prototype;
       const sc = C.screen;
-      defGetter(sp, "width", function () { return sc.width; });
-      defGetter(sp, "height", function () { return sc.height; });
-      defGetter(sp, "availWidth", function () { return sc.availWidth; });
-      defGetter(sp, "availHeight", function () { return sc.availHeight; });
-      defGetter(sp, "availLeft", function () { return sc.availLeft; });
-      defGetter(sp, "availTop", function () { return sc.availTop; });
-      defGetter(sp, "colorDepth", function () { return sc.colorDepth; });
-      defGetter(sp, "pixelDepth", function () { return sc.pixelDepth || sc.colorDepth; });
-      if (sc.dpr > 0) {
-        defGetter(G, "devicePixelRatio", function () { return sc.dpr; });
+      const cur = G.screen || {};
+      if (sc.width && cur.width !== sc.width) wrapGetter(sp, "width", function () { return sc.width; });
+      if (sc.height && cur.height !== sc.height) wrapGetter(sp, "height", function () { return sc.height; });
+      if (sc.availWidth && cur.availWidth !== sc.availWidth) wrapGetter(sp, "availWidth", function () { return sc.availWidth; });
+      if (sc.availHeight && cur.availHeight !== sc.availHeight) wrapGetter(sp, "availHeight", function () { return sc.availHeight; });
+      if (typeof sc.availLeft === "number" && cur.availLeft !== sc.availLeft) wrapGetter(sp, "availLeft", function () { return sc.availLeft; });
+      if (typeof sc.availTop === "number" && cur.availTop !== sc.availTop) wrapGetter(sp, "availTop", function () { return sc.availTop; });
+      if (sc.colorDepth && cur.colorDepth !== sc.colorDepth) wrapGetter(sp, "colorDepth", function () { return sc.colorDepth; });
+      if ((sc.pixelDepth || sc.colorDepth) && cur.pixelDepth !== (sc.pixelDepth || sc.colorDepth)) {
+        wrapGetter(sp, "pixelDepth", function () { return sc.pixelDepth || sc.colorDepth; });
+      }
+      if (sc.dpr > 0 && G.devicePixelRatio !== sc.dpr) {
+        try {
+          Object.defineProperty(G, "devicePixelRatio", {
+            value: sc.dpr, writable: true, configurable: true, enumerable: true
+          });
+        } catch (_) {}
       }
     }
 
-    // 5. Canvas 2D + OffscreenCanvas 确定性 LSB 微扰
+    // 5. Canvas 2D + OffscreenCanvas 确定性 LSB 微扰（Proxy 包装）
     if (C.canvas && C.canvas.mode === "farbling") {
       const amp = Math.max(1, Math.min(4, Number(C.canvas.lsbAmplitude) || 1));
       function farblePixels(data, w, h, salt) {
@@ -451,7 +488,7 @@ const FP_INJECT_JS: &str = r#"(function () {
         for (let i = 0; i < spots; i++) {
           const pxIdx = Math.floor(rng() * totalPx);
           const off = pxIdx * 4;
-          if (data[off + 3] === 0) continue; // 跳过全透明像素避免露馅
+          if (data[off + 3] === 0) continue;
           const ch = Math.floor(rng() * 3);
           const delta = rng() < 0.5 ? -amp : amp;
           const v = data[off + ch] + delta;
@@ -460,22 +497,14 @@ const FP_INJECT_JS: &str = r#"(function () {
       }
 
       if (G.CanvasRenderingContext2D && G.CanvasRenderingContext2D.prototype) {
-        const ctxProto = G.CanvasRenderingContext2D.prototype;
-        const origGetImageData = ctxProto.getImageData;
-        if (origGetImageData) {
-          ctxProto.getImageData = maskFn(function getImageData(sx, sy, sw, sh, settings) {
-            const img = origGetImageData.apply(this, arguments);
-            try { farblePixels(img.data, img.width, img.height, "2d"); } catch (_) {}
-            return img;
-          }, "getImageData");
-        }
+        wrapMethod(G.CanvasRenderingContext2D.prototype, "getImageData", function (target, thisArg, args) {
+          const img = Reflect.apply(target, thisArg, args);
+          try { farblePixels(img.data, img.width, img.height, "2d"); } catch (_) {}
+          return img;
+        });
       }
 
       if (G.HTMLCanvasElement && G.HTMLCanvasElement.prototype) {
-        const cvProto = G.HTMLCanvasElement.prototype;
-        const origToDataURL = cvProto.toDataURL;
-        const origToBlob = cvProto.toBlob;
-
         function cloneFarbledCanvas(src) {
           const w = src.width, h = src.height;
           if (!w || !h || w > 4096 || h > 4096) return null;
@@ -485,81 +514,68 @@ const FP_INJECT_JS: &str = r#"(function () {
           const ctx = c2.getContext("2d");
           if (!ctx) return null;
           ctx.drawImage(src, 0, 0);
-          const origGet = G.CanvasRenderingContext2D.prototype.getImageData;
-          // 直接通过原 CanvasRenderingContext2D.getImageData 读取并覆写一次
           const idata = ctx.getImageData(0, 0, w, h);
           ctx.putImageData(idata, 0, 0);
           return c2;
         }
 
-        if (origToDataURL) {
-          cvProto.toDataURL = maskFn(function toDataURL() {
-            try {
-              const cloned = cloneFarbledCanvas(this);
-              if (cloned) return origToDataURL.apply(cloned, arguments);
-            } catch (_) {}
-            return origToDataURL.apply(this, arguments);
-          }, "toDataURL");
-        }
-        if (origToBlob) {
-          cvProto.toBlob = maskFn(function toBlob() {
-            try {
-              const cloned = cloneFarbledCanvas(this);
-              if (cloned) return origToBlob.apply(cloned, arguments);
-            } catch (_) {}
-            return origToBlob.apply(this, arguments);
-          }, "toBlob");
-        }
+        wrapMethod(G.HTMLCanvasElement.prototype, "toDataURL", function (target, thisArg, args) {
+          try {
+            const cloned = cloneFarbledCanvas(thisArg);
+            if (cloned) return Reflect.apply(target, cloned, args);
+          } catch (_) {}
+          return Reflect.apply(target, thisArg, args);
+        });
+        wrapMethod(G.HTMLCanvasElement.prototype, "toBlob", function (target, thisArg, args) {
+          try {
+            const cloned = cloneFarbledCanvas(thisArg);
+            if (cloned) return Reflect.apply(target, cloned, args);
+          } catch (_) {}
+          return Reflect.apply(target, thisArg, args);
+        });
       }
 
       if (G.OffscreenCanvasRenderingContext2D && G.OffscreenCanvasRenderingContext2D.prototype) {
-        const ocProto = G.OffscreenCanvasRenderingContext2D.prototype;
-        const origOcGet = ocProto.getImageData;
-        if (origOcGet) {
-          ocProto.getImageData = maskFn(function getImageData() {
-            const img = origOcGet.apply(this, arguments);
-            try { farblePixels(img.data, img.width, img.height, "offscreen2d"); } catch (_) {}
-            return img;
-          }, "getImageData");
-        }
+        wrapMethod(G.OffscreenCanvasRenderingContext2D.prototype, "getImageData", function (target, thisArg, args) {
+          const img = Reflect.apply(target, thisArg, args);
+          try { farblePixels(img.data, img.width, img.height, "offscreen2d"); } catch (_) {}
+          return img;
+        });
       }
-      if (G.OffscreenCanvas && G.OffscreenCanvas.prototype && G.OffscreenCanvas.prototype.convertToBlob) {
-        const origConvert = G.OffscreenCanvas.prototype.convertToBlob;
-        G.OffscreenCanvas.prototype.convertToBlob = maskFn(function convertToBlob() {
+      if (G.OffscreenCanvas && G.OffscreenCanvas.prototype) {
+        wrapMethod(G.OffscreenCanvas.prototype, "convertToBlob", function (target, thisArg, args) {
           try {
-            const ctx = this.getContext && this.getContext("2d");
-            if (ctx && this.width > 0 && this.height > 0 && this.width <= 4096 && this.height <= 4096) {
-              const copy = new G.OffscreenCanvas(this.width, this.height);
+            const ctx = thisArg.getContext && thisArg.getContext("2d");
+            if (ctx && thisArg.width > 0 && thisArg.height > 0 && thisArg.width <= 4096 && thisArg.height <= 4096) {
+              const copy = new G.OffscreenCanvas(thisArg.width, thisArg.height);
               const cctx = copy.getContext("2d");
-              cctx.drawImage(this, 0, 0);
-              const idata = cctx.getImageData(0, 0, this.width, this.height);
+              cctx.drawImage(thisArg, 0, 0);
+              const idata = cctx.getImageData(0, 0, thisArg.width, thisArg.height);
               cctx.putImageData(idata, 0, 0);
-              return origConvert.apply(copy, arguments);
+              return Reflect.apply(target, copy, args);
             }
           } catch (_) {}
-          return origConvert.apply(this, arguments);
-        }, "convertToBlob");
+          return Reflect.apply(target, thisArg, args);
+        });
       }
     }
 
-    // 6. WebGL1 & WebGL2 GPU 完整仿真
+    // 6. WebGL1 & WebGL2 GPU 完整仿真（Proxy 包装）
     if (C.webgl) {
       const patchWebGL = function (proto) {
         if (!proto) return;
-        const origGetParam = proto.getParameter;
-        if (origGetParam) {
-          proto.getParameter = maskFn(function getParameter(pname) {
-            if (pname === 37445 && C.webgl.vendor) return C.webgl.vendor;
-            if (pname === 37446 && C.webgl.renderer) return C.webgl.renderer;
-            if (pname === 3379 && C.webgl.maxTextureSize) return C.webgl.maxTextureSize;
-            return origGetParam.apply(this, arguments);
-          }, "getParameter");
-        }
-        const origReadPixels = proto.readPixels;
-        if (origReadPixels && C.webgl.readPixelsFarbling) {
-          proto.readPixels = maskFn(function readPixels(x, y, w, h, fmt, typ, pixels) {
-            const res = origReadPixels.apply(this, arguments);
+        wrapMethod(proto, "getParameter", function (target, thisArg, args) {
+          const pname = args[0];
+          if (pname === 37445 && C.webgl.vendor) return C.webgl.vendor;
+          if (pname === 37446 && C.webgl.renderer) return C.webgl.renderer;
+          if (pname === 3379 && C.webgl.maxTextureSize) return C.webgl.maxTextureSize;
+          return Reflect.apply(target, thisArg, args);
+        });
+        if (C.webgl.readPixelsFarbling) {
+          wrapMethod(proto, "readPixels", function (target, thisArg, args) {
+            const res = Reflect.apply(target, thisArg, args);
             try {
+              const w = args[2], h = args[3], pixels = args[6];
               if (pixels && pixels.length >= 16 && (pixels instanceof G.Uint8Array || pixels instanceof G.Uint8ClampedArray)) {
                 const rng = makeRng("webgl|" + w + "x" + h);
                 const count = Math.min(16, Math.max(4, pixels.length >>> 8));
@@ -574,50 +590,43 @@ const FP_INJECT_JS: &str = r#"(function () {
               }
             } catch (_) {}
             return res;
-          }, "readPixels");
+          });
         }
       };
       patchWebGL(G.WebGLRenderingContext && G.WebGLRenderingContext.prototype);
       patchWebGL(G.WebGL2RenderingContext && G.WebGL2RenderingContext.prototype);
     }
 
-    // 7. WebGPU 适配器对齐
-    if (C.webgpu && G.GPU && G.GPU.prototype && G.GPU.prototype.requestAdapter) {
-      const origReqAdapter = G.GPU.prototype.requestAdapter;
-      G.GPU.prototype.requestAdapter = maskFn(async function requestAdapter() {
-        if (!C.webgpu.enabled) return null;
-        const adapter = await origReqAdapter.apply(this, arguments);
-        if (!adapter) return adapter;
-        try {
-          const fakeInfo = Object.freeze({
-            vendor: C.webgpu.vendor || "",
-            architecture: C.webgpu.architecture || "",
-            device: "",
-            description: (C.webgl && C.webgl.renderer) || ""
-          });
-          defGetter(adapter, "info", function () { return fakeInfo; });
-          if (typeof adapter.requestAdapterInfo === "function") {
-            adapter.requestAdapterInfo = maskFn(function requestAdapterInfo() {
-              return Promise.resolve(fakeInfo);
-            }, "requestAdapterInfo");
-          }
-        } catch (_) {}
-        return adapter;
-      }, "requestAdapter");
+    // 7. WebGPU 适配器对齐（保留原生 GPUAdapterInfo 原型）
+    if (C.webgpu && G.GPU && G.GPU.prototype) {
+      wrapMethod(G.GPU.prototype, "requestAdapter", function (target, thisArg, args) {
+        if (!C.webgpu.enabled) return Promise.resolve(null);
+        return Reflect.apply(target, thisArg, args).then(function (adapter) {
+          if (!adapter) return adapter;
+          try {
+            if (G.GPUAdapterInfo && G.GPUAdapterInfo.prototype) {
+              const infoProto = G.GPUAdapterInfo.prototype;
+              wrapGetter(infoProto, "vendor", function () { return C.webgpu.vendor || ""; });
+              wrapGetter(infoProto, "architecture", function () { return C.webgpu.architecture || ""; });
+              wrapGetter(infoProto, "description", function () { return (C.webgl && C.webgl.renderer) || ""; });
+            }
+          } catch (_) {}
+          return adapter;
+        });
+      });
     }
 
-    // 8. AudioContext / AudioBuffer 确定性微扰（同一 buffer 幂等）
+    // 8. AudioContext / AudioBuffer 确定性微扰（Proxy 包装）
     if (C.audio && C.audio.mode === "farbling") {
       const eps = Number(C.audio.noiseEpsilon) || 1e-5;
       const patchedBufs = new WeakSet();
-      if (G.AudioBuffer && G.AudioBuffer.prototype && G.AudioBuffer.prototype.getChannelData) {
-        const origGetCh = G.AudioBuffer.prototype.getChannelData;
-        G.AudioBuffer.prototype.getChannelData = maskFn(function getChannelData(channel) {
-          const arr = origGetCh.apply(this, arguments);
+      if (G.AudioBuffer && G.AudioBuffer.prototype) {
+        wrapMethod(G.AudioBuffer.prototype, "getChannelData", function (target, thisArg, args) {
+          const arr = Reflect.apply(target, thisArg, args);
           try {
             if (arr && arr.length > 0 && !patchedBufs.has(arr)) {
               patchedBufs.add(arr);
-              const rng = makeRng("audio|" + channel + "|" + arr.length);
+              const rng = makeRng("audio|" + args[0] + "|" + arr.length);
               const step = Math.max(1, Math.floor(arr.length / 64));
               for (let i = 0; i < arr.length; i += step) {
                 arr[i] += (rng() - 0.5) * 2 * eps;
@@ -625,13 +634,13 @@ const FP_INJECT_JS: &str = r#"(function () {
             }
           } catch (_) {}
           return arr;
-        }, "getChannelData");
+        });
       }
-      if (G.AnalyserNode && G.AnalyserNode.prototype && G.AnalyserNode.prototype.getFloatFrequencyData) {
-        const origFreq = G.AnalyserNode.prototype.getFloatFrequencyData;
-        G.AnalyserNode.prototype.getFloatFrequencyData = maskFn(function getFloatFrequencyData(arr) {
-          const r = origFreq.apply(this, arguments);
+      if (G.AnalyserNode && G.AnalyserNode.prototype) {
+        wrapMethod(G.AnalyserNode.prototype, "getFloatFrequencyData", function (target, thisArg, args) {
+          const r = Reflect.apply(target, thisArg, args);
           try {
+            const arr = args[0];
             if (arr && arr.length > 0) {
               const rng = makeRng("analyser|" + arr.length);
               for (let i = 0; i < arr.length; i += 8) {
@@ -640,34 +649,40 @@ const FP_INJECT_JS: &str = r#"(function () {
             }
           } catch (_) {}
           return r;
-        }, "getFloatFrequencyData");
+        });
       }
     }
 
-    // 9. Fonts & TextMetrics & DOMRect 亚像素确定性微扰
+    // 9. Fonts & TextMetrics 亚像素微扰（Proxy 包装）
     if (C.fonts) {
       const jitter = Number(C.fonts.jitter) || 0;
-      if (jitter > 0 && G.CanvasRenderingContext2D && G.CanvasRenderingContext2D.prototype && G.CanvasRenderingContext2D.prototype.measureText) {
-        const origMeasure = G.CanvasRenderingContext2D.prototype.measureText;
+      if (jitter > 0 && G.CanvasRenderingContext2D && G.CanvasRenderingContext2D.prototype) {
         const rngCache = new Map();
-        G.CanvasRenderingContext2D.prototype.measureText = maskFn(function measureText(text) {
-          const m = origMeasure.apply(this, arguments);
+        const tmDeltas = new WeakMap();
+        if (G.TextMetrics && G.TextMetrics.prototype) {
+          wrapGetter(G.TextMetrics.prototype, "width", function (target, thisArg, args) {
+            const base = Reflect.apply(target, thisArg, args);
+            const d = tmDeltas.get(thisArg);
+            return d !== undefined ? base + d : base;
+          });
+        }
+        wrapMethod(G.CanvasRenderingContext2D.prototype, "measureText", function (target, thisArg, args) {
+          const m = Reflect.apply(target, thisArg, args);
           try {
-            const key = String(this.font || "") + "|" + String(text || "").slice(0, 64);
+            const key = String(thisArg.font || "") + "|" + String(args[0] || "").slice(0, 64);
             let delta = rngCache.get(key);
             if (delta === undefined) {
               delta = (makeRng("tm|" + key)() - 0.5) * 2 * jitter;
               if (rngCache.size > 512) rngCache.clear();
               rngCache.set(key, delta);
             }
-            const origW = m.width;
-            Object.defineProperty(m, "width", { get: maskFn(function () { return origW + delta; }, "get width"), configurable: true });
+            tmDeltas.set(m, delta);
           } catch (_) {}
           return m;
-        }, "measureText");
+        });
       }
 
-      if (G.document && G.document.fonts && typeof G.document.fonts.check === "function") {
+      if (G.FontFaceSet && G.FontFaceSet.prototype) {
         const allowSet = new Set();
         (C.fonts.allowed || []).concat(C.fonts.cjk || []).forEach(function (f) {
           allowSet.add(String(f).trim().toLowerCase());
@@ -677,24 +692,27 @@ const FP_INJECT_JS: &str = r#"(function () {
           : C.targetOs === "macos"
           ? ["segoe ui", "consolas", "cambria", "calibri", "microsoft yahei", "simsun", "simhei", "malgun gothic", "meiryo", "yu gothic"]
           : [];
-        const origCheck = G.document.fonts.check.bind(G.document.fonts);
-        G.document.fonts.check = maskFn(function check(fontSpec) {
-          const low = String(fontSpec || "").toLowerCase();
-          for (let i = 0; i < crossOsBlocked.length; i++) {
-            const blk = crossOsBlocked[i];
-            if (low.includes(blk) && !allowSet.has(blk)) return false;
-          }
-          return origCheck.apply(null, arguments);
-        }, "check");
+        if (crossOsBlocked.length > 0) {
+          wrapMethod(G.FontFaceSet.prototype, "check", function (target, thisArg, args) {
+            const low = String(args[0] || "").toLowerCase();
+            for (let i = 0; i < crossOsBlocked.length; i++) {
+              const blk = crossOsBlocked[i];
+              if (low.includes(blk) && !allowSet.has(blk)) return false;
+            }
+            return Reflect.apply(target, thisArg, args);
+          });
+        }
       }
     }
 
-    // 10. Timezone (Intl.DateTimeFormat + Date.prototype.getTimezoneOffset DST 精准对齐)
-    if (C.locale && C.locale.timezone) {
+    // 10. Timezone（若原生 TZ / --timezone 已完全匹配，绝不多余替换 Intl.DateTimeFormat）
+    if (C.locale && C.locale.timezone && G.Intl && G.Intl.DateTimeFormat) {
       const targetTz = C.locale.timezone;
-      const targetLoc = (C.locale.intlLocale || "en-US");
-      const OrigDTF = G.Intl && G.Intl.DateTimeFormat;
-      if (OrigDTF) {
+      let nativeTz = "";
+      try { nativeTz = new G.Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) {}
+      if (nativeTz !== targetTz) {
+        const targetLoc = C.locale.intlLocale || "en-US";
+        const OrigDTF = G.Intl.DateTimeFormat;
         const calcOffsetMinutes = function (date) {
           try {
             const d = date instanceof G.Date ? date : new G.Date(date);
@@ -717,26 +735,33 @@ const FP_INJECT_JS: &str = r#"(function () {
           }
         };
 
-        const PatchedDTF = maskFn(function DateTimeFormat(locales, options) {
-          const opts = options ? Object.assign({}, options) : {};
-          if (!opts.timeZone) opts.timeZone = targetTz;
-          const loc = locales !== undefined ? locales : targetLoc;
-          return new OrigDTF(loc, opts);
-        }, "DateTimeFormat");
-        PatchedDTF.prototype = OrigDTF.prototype;
-        PatchedDTF.supportedLocalesOf = OrigDTF.supportedLocalesOf;
-        try { G.Intl.DateTimeFormat = PatchedDTF; } catch (_) {}
+        const DtfProxy = new G.Proxy(OrigDTF, {
+          apply(target, thisArg, args) {
+            const opts = args[1] ? Object.assign({}, args[1]) : {};
+            if (!opts.timeZone) opts.timeZone = targetTz;
+            const loc = args[0] !== undefined ? args[0] : targetLoc;
+            return Reflect.apply(target, thisArg, [loc, opts]);
+          },
+          construct(target, args, newTarget) {
+            const opts = args[1] ? Object.assign({}, args[1]) : {};
+            if (!opts.timeZone) opts.timeZone = targetTz;
+            const loc = args[0] !== undefined ? args[0] : targetLoc;
+            return Reflect.construct(target, [loc, opts], newTarget);
+          }
+        });
+        proxyToOrig.set(DtfProxy, OrigDTF);
+        try { G.Intl.DateTimeFormat = DtfProxy; } catch (_) {}
 
         if (G.Date && G.Date.prototype) {
-          G.Date.prototype.getTimezoneOffset = maskFn(function getTimezoneOffset() {
-            return calcOffsetMinutes(this);
-          }, "getTimezoneOffset");
+          wrapMethod(G.Date.prototype, "getTimezoneOffset", function (_target, thisArg) {
+            return calcOffsetMinutes(thisArg);
+          });
         }
       }
     }
 
-    // 11. Geolocation 接管
-    if (C.geolocation && G.navigator && G.navigator.geolocation) {
+    // 11. Geolocation 接管（Proxy 包装）
+    if (C.geolocation && G.Geolocation && G.Geolocation.prototype) {
       const geo = C.geolocation;
       const makePos = function () {
         const coords = {
@@ -750,88 +775,89 @@ const FP_INJECT_JS: &str = r#"(function () {
         };
         return { coords: coords, timestamp: Date.now() };
       };
-      const geoProto = Object.getPrototypeOf(G.navigator.geolocation);
-      if (geoProto) {
-        geoProto.getCurrentPosition = maskFn(function getCurrentPosition(ok, err) {
-          if (geo.mode === "block") {
-            if (typeof err === "function") setTimeout(function () { err({ code: 1, message: "User denied Geolocation" }); }, 10);
-            return;
-          }
-          if (typeof ok === "function") setTimeout(function () { ok(makePos()); }, 10);
-        }, "getCurrentPosition");
-        geoProto.watchPosition = maskFn(function watchPosition(ok, err) {
-          if (geo.mode === "block") {
-            if (typeof err === "function") setTimeout(function () { err({ code: 1, message: "User denied Geolocation" }); }, 10);
-            return 1;
-          }
-          if (typeof ok === "function") setTimeout(function () { ok(makePos()); }, 10);
+      wrapMethod(G.Geolocation.prototype, "getCurrentPosition", function (_target, _thisArg, args) {
+        const ok = args[0], err = args[1];
+        if (geo.mode === "block") {
+          if (typeof err === "function") setTimeout(function () { err({ code: 1, message: "User denied Geolocation" }); }, 10);
+          return;
+        }
+        if (typeof ok === "function") setTimeout(function () { ok(makePos()); }, 10);
+      });
+      wrapMethod(G.Geolocation.prototype, "watchPosition", function (_target, _thisArg, args) {
+        const ok = args[0], err = args[1];
+        if (geo.mode === "block") {
+          if (typeof err === "function") setTimeout(function () { err({ code: 1, message: "User denied Geolocation" }); }, 10);
           return 1;
-        }, "watchPosition");
-      }
+        }
+        if (typeof ok === "function") setTimeout(function () { ok(makePos()); }, 10);
+        return 1;
+      });
     }
 
-    // 12. WebRTC ICE Candidate 出口 IP 替换/防私网泄露
-    if (C.webrtc && C.webrtc.replaceIce && C.webrtc.spoofedPublicIp && G.RTCPeerConnection) {
+    // 12. WebRTC ICE Candidate 出口 IP 替换（保留真实 RTCSessionDescription 实例）
+    if (C.webrtc && C.webrtc.replaceIce && C.webrtc.spoofedPublicIp && G.RTCPeerConnection && G.RTCPeerConnection.prototype) {
       const pubIp = String(C.webrtc.spoofedPublicIp).trim();
-      const origDesc = Object.getOwnPropertyDescriptor(G.RTCPeerConnection.prototype, "localDescription");
-      const sanitizeSdp = function (sdp) {
-        if (!sdp) return sdp;
-        return sdp.replace(/\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/g, pubIp);
-      };
-      if (origDesc && origDesc.get) {
-        defGetter(G.RTCPeerConnection.prototype, "localDescription", function () {
-          const d = origDesc.get.call(this);
-          if (!d || !d.sdp) return d;
-          return { type: d.type, sdp: sanitizeSdp(d.sdp) };
-        });
-      }
+      const privRe = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/g;
+      wrapGetter(G.RTCPeerConnection.prototype, "localDescription", function (target, thisArg, args) {
+        const d = Reflect.apply(target, thisArg, args);
+        if (!d || !d.sdp || !privRe.test(d.sdp)) return d;
+        privRe.lastIndex = 0;
+        const cleanSdp = d.sdp.replace(privRe, pubIp);
+        if (typeof G.RTCSessionDescription === "function") {
+          return new G.RTCSessionDescription({ type: d.type, sdp: cleanSdp });
+        }
+        return d;
+      });
     }
 
-    // 13. 极深层：同步 iframe contentWindow / contentDocument 即时补丁穿透
+    // 13. 同步 iframe contentWindow / contentDocument 穿透（Proxy 包装）
     if (C.canvas && C.canvas.syncIframes && G.HTMLIFrameElement && G.HTMLIFrameElement.prototype) {
-      const cwDesc = Object.getOwnPropertyDescriptor(G.HTMLIFrameElement.prototype, "contentWindow");
-      if (cwDesc && cwDesc.get) {
-        defGetter(G.HTMLIFrameElement.prototype, "contentWindow", function () {
-          const w = cwDesc.get.call(this);
-          try { if (w && (!realms || !realms.has(w))) kmApplyFingerprintEngine(w, C, originHost, realms); } catch (_) {}
-          return w;
-        });
-      }
-      const cdDesc = Object.getOwnPropertyDescriptor(G.HTMLIFrameElement.prototype, "contentDocument");
-      if (cdDesc && cdDesc.get) {
-        defGetter(G.HTMLIFrameElement.prototype, "contentDocument", function () {
-          const d = cdDesc.get.call(this);
-          try { if (d && d.defaultView && (!realms || !realms.has(d.defaultView))) kmApplyFingerprintEngine(d.defaultView, C, originHost, realms); } catch (_) {}
-          return d;
-        });
-      }
+      wrapGetter(G.HTMLIFrameElement.prototype, "contentWindow", function (target, thisArg, args) {
+        const w = Reflect.apply(target, thisArg, args);
+        try { if (w && (!realms || !realms.has(w))) kmApplyFingerprintEngine(w, C, originHost, realms); } catch (_) {}
+        return w;
+      });
+      wrapGetter(G.HTMLIFrameElement.prototype, "contentDocument", function (target, thisArg, args) {
+        const d = Reflect.apply(target, thisArg, args);
+        try { if (d && d.defaultView && (!realms || !realms.has(d.defaultView))) kmApplyFingerprintEngine(d.defaultView, C, originHost, realms); } catch (_) {}
+        return d;
+      });
     }
 
-    // 14. 极深层：DedicatedWorker 线程穿透同步（杜绝主线程与 Worker 指纹不一致穿帮）
+    // 14. DedicatedWorker 线程穿透（Proxy 包装 + 完全兼容 Google Trusted Types CSP）
     if (C.canvas && C.canvas.syncWorkers && typeof G.Worker === "function" && G.Blob && G.URL && G.URL.createObjectURL) {
       const OrigWorker = G.Worker;
       const engineSrc = kmApplyFingerprintEngine.toString();
       const cfgJson = JSON.stringify(C);
       const hostJson = JSON.stringify(originHost || (G.location && G.location.hostname) || "local");
 
-      const WrappedWorker = maskFn(function Worker(scriptURL, options) {
-        try {
-          const isMod = options && options.type === "module";
-          const absUrl = new G.URL(String(scriptURL), G.location.href).href;
-          const preamble = "(" + engineSrc + ")(self, " + cfgJson + ", " + hostJson + ", null);\n";
-          const loader = isMod
-            ? preamble + "await import(" + JSON.stringify(absUrl) + ");\n"
-            : preamble + "importScripts(" + JSON.stringify(absUrl) + ");\n";
-          const blob = new G.Blob([loader], { type: "application/javascript" });
-          const blobUrl = G.URL.createObjectURL(blob);
-          return new OrigWorker(blobUrl, options);
-        } catch (_) {
-          return new OrigWorker(scriptURL, options);
+      const WorkerProxy = new G.Proxy(OrigWorker, {
+        construct(target, args, newTarget) {
+          const scriptURL = args[0];
+          const options = args[1];
+          // 若页面启用了 Trusted Types（如 accounts.google.com 传入 TrustedScriptURL 对象）或传入 blob: URL，
+          // 绝不篡改为新 blob: URL 以免触发严格 CSP 拦截导致 BotGuard 判异常
+          if (typeof scriptURL !== "string" || scriptURL.startsWith("blob:")) {
+            return Reflect.construct(target, args, newTarget);
+          }
+          try {
+            const isMod = options && options.type === "module";
+            const absUrl = new G.URL(scriptURL, G.location.href).href;
+            const preamble = "(" + engineSrc + ")(self, " + cfgJson + ", " + hostJson + ", null);\n";
+            const loader = isMod
+              ? preamble + "await import(" + JSON.stringify(absUrl) + ");\n"
+              : preamble + "importScripts(" + JSON.stringify(absUrl) + ");\n";
+            const blob = new G.Blob([loader], { type: "application/javascript" });
+            const blobUrl = G.URL.createObjectURL(blob);
+            return Reflect.construct(target, [blobUrl, options], newTarget);
+          } catch (_) {
+            return Reflect.construct(target, args, newTarget);
+          }
         }
-      }, "Worker");
-      WrappedWorker.prototype = OrigWorker.prototype;
+      });
+      proxyToOrig.set(WorkerProxy, OrigWorker);
       try {
-        Object.defineProperty(G, "Worker", { value: WrappedWorker, writable: true, configurable: true, enumerable: false });
+        Object.defineProperty(G, "Worker", { value: WorkerProxy, writable: true, configurable: true, enumerable: false });
       } catch (_) {}
     }
   }

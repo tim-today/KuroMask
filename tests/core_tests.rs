@@ -857,7 +857,30 @@ async fn test_fp_guard_extension_and_branded_chrome_detection() {
     let rules: serde_json::Value = serde_json::from_str(&rules_raw).unwrap();
     let hdrs = rules[0]["action"]["requestHeaders"].as_array().unwrap();
     assert!(hdrs.iter().any(|h| h["header"] == "sec-ch-ua-platform" && h["value"] == "\"Windows\""));
-    assert!(hdrs.iter().any(|h| h["header"] == "sec-ch-ua-arch" && h["value"] == "\"x86\""));
+    assert!(hdrs.iter().any(|h| h["header"] == "sec-ch-ua"));
+    // Ensure high-entropy headers are NOT sprayed unsolicited onto cold requests (avoids BotGuard/CORS anomalies)
+    assert!(!hdrs.iter().any(|h| h["header"] == "sec-ch-ua-wow64"));
+    assert!(!hdrs.iter().any(|h| h["header"] == "sec-ch-ua-arch"));
+
+    // Verify branded official Chrome native mode strips all automation/extension flags while keeping proxy isolation
+    let mut native_cfg = cfg.clone();
+    native_cfg.network_and_proxy.proxy.enabled = true;
+    native_cfg.network_and_proxy.proxy.protocol = "https".into();
+    native_cfg.network_and_proxy.proxy.host = "198.51.100.10".into();
+    native_cfg.network_and_proxy.proxy.port = 31280;
+    let native_plan = kuromask::runtime::launcher::build_launch_plan_for_binary(
+        &native_cfg,
+        Path::new("/tmp/ud_native"),
+        Path::new("/tmp/fp.json"),
+        Some("127.0.0.1:41234"),
+        &[fp_dir.clone()],
+        true,
+    )
+    .unwrap();
+    assert!(!native_plan.args.iter().any(|a| a.starts_with("--load-extension")));
+    assert!(!native_plan.args.iter().any(|a| a.starts_with("--disable-infobars")));
+    assert!(!native_plan.args.iter().any(|a| a.starts_with("--disable-blink-features")));
+    assert!(native_plan.args.iter().any(|a| a == "--proxy-server=socks5://127.0.0.1:41234"));
 
     let plan = build_launch_plan(
         &cfg,
