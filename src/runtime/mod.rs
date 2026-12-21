@@ -340,6 +340,14 @@ impl RuntimeManager {
         cmd.args(&plan.args);
         if !native {
             let _ = launcher::sync_chromium_preferences_locale(&ud_dir, &cfg);
+            #[cfg(target_os = "macos")]
+            if engine_kind == chromium_dl::BrowserEngineKind::FingerprintChromium {
+                sync_macos_chromium_bundle_locale(
+                    &chromium_bin,
+                    &cfg.network_and_proxy.locale_and_timezone.intl_locale,
+                    &cfg.network_and_proxy.locale_and_timezone.languages,
+                );
+            }
             self.adapter.apply_locale_launch_args(
                 &mut cmd,
                 &cfg.network_and_proxy.locale_and_timezone.intl_locale,
@@ -493,4 +501,63 @@ impl RuntimeManager {
     pub fn running_count(&self) -> usize {
         self.sessions.read().unwrap().len()
     }
+}
+
+/// macOS 专用：在启动 C++ 指纹内核（`org.chromium.Chromium`）前，同步该应用专属的 Cocoa `AppleLanguages` 与 `AppleLocale`，
+/// 使 Chromium 渲染进程的 ICU 默认区域设置（`Intl.DateTimeFormat().resolvedOptions().locale`）与 `navigator.languages` / `Accept-Language` 100% 一致，
+/// 彻底消除 BrowserScan 的 Internationalization API 语言冲突（同时绝不触碰用户个人 `com.google.Chrome` 域，也不传 `-AppleLanguages` 避免打开 `http://(en-us)/`）。
+#[cfg(target_os = "macos")]
+fn sync_macos_chromium_bundle_locale(
+    chromium_bin: &std::path::Path,
+    intl_locale: &str,
+    languages: &[String],
+) {
+    let loc = intl_locale.trim();
+    if loc.is_empty() {
+        return;
+    }
+    // 从 <App>.app/Contents/Info.plist 提取 CFBundleIdentifier（回退 org.chromium.Chromium）
+    let mut bundle_id = "org.chromium.Chromium".to_string();
+    if let Some(contents_dir) = chromium_bin.parent().and_then(|p| p.parent()) {
+        let plist = contents_dir.join("Info.plist");
+        if plist.is_file() {
+            if let Ok(out) = Command::new("defaults")
+                .args(["read", &plist.to_string_lossy(), "CFBundleIdentifier"])
+                .output()
+            {
+                if out.status.success() {
+                    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !s.is_empty() {
+                        bundle_id = s;
+                    }
+                }
+            }
+        }
+    }
+    // 安全保护：绝不修改用户本机官方 Google Chrome 的偏好域
+    if bundle_id.to_ascii_lowercase().starts_with("com.google.chrome") {
+        return;
+    }
+
+    let apple_locale = loc.replace('-', "_");
+    let mut arr: Vec<String> = languages
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if arr.is_empty() {
+        arr.push(loc.to_string());
+    } else if !arr[0].eq_ignore_ascii_case(loc) {
+        arr.insert(0, loc.to_string());
+    }
+
+    let mut cmd_langs = Command::new("defaults");
+    cmd_langs
+        .args(["write", &bundle_id, "AppleLanguages", "-array"])
+        .args(&arr);
+    let _ = cmd_langs.status();
+
+    let _ = Command::new("defaults")
+        .args(["write", &bundle_id, "AppleLocale", &apple_locale])
+        .status();
 }

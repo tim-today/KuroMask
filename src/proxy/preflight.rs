@@ -275,14 +275,46 @@ fn country_locale_defaults(cc: &str) -> (String, Vec<String>, String) {
         "GB" | "UK" => ("en-GB,en;q=0.9", vec!["en-GB", "en"], "en-GB"),
         "CA" => ("en-CA,en;q=0.9", vec!["en-CA", "en"], "en-CA"),
         "AU" => ("en-AU,en;q=0.9", vec!["en-AU", "en"], "en-AU"),
-        "JP" => ("ja-JP,ja;q=0.9,en-US;q=0.8", vec!["ja-JP", "ja", "en-US"], "ja-JP"),
-        "KR" => ("ko-KR,ko;q=0.9,en-US;q=0.8", vec!["ko-KR", "ko", "en-US"], "ko-KR"),
-        "DE" => ("de-DE,de;q=0.9,en;q=0.8", vec!["de-DE", "de", "en"], "de-DE"),
-        "FR" => ("fr-FR,fr;q=0.9,en;q=0.8", vec!["fr-FR", "fr", "en"], "fr-FR"),
-        "SG" => ("en-SG,en;q=0.9,zh-CN;q=0.8", vec!["en-SG", "en", "zh-CN"], "en-SG"),
-        "HK" => ("zh-HK,zh;q=0.9,en-US;q=0.8", vec!["zh-HK", "zh", "en-US"], "zh-HK"),
-        "TW" => ("zh-TW,zh;q=0.9,en-US;q=0.8", vec!["zh-TW", "zh", "en-US"], "zh-TW"),
-        "CN" => ("zh-CN,zh;q=0.9,en;q=0.8", vec!["zh-CN", "zh", "en"], "zh-CN"),
+        "JP" => (
+            "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["ja-JP", "ja", "en-US", "en"],
+            "ja-JP",
+        ),
+        "KR" => (
+            "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["ko-KR", "ko", "en-US", "en"],
+            "ko-KR",
+        ),
+        "DE" => (
+            "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["de-DE", "de", "en-US", "en"],
+            "de-DE",
+        ),
+        "FR" => (
+            "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["fr-FR", "fr", "en-US", "en"],
+            "fr-FR",
+        ),
+        "SG" => (
+            "en-SG,en;q=0.9,zh-CN;q=0.8,zh;q=0.7",
+            vec!["en-SG", "en", "zh-CN", "zh"],
+            "en-SG",
+        ),
+        "HK" => (
+            "zh-HK,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["zh-HK", "zh", "en-US", "en"],
+            "zh-HK",
+        ),
+        "TW" => (
+            "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["zh-TW", "zh", "en-US", "en"],
+            "zh-TW",
+        ),
+        "CN" => (
+            "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+            vec!["zh-CN", "zh", "en-US", "en"],
+            "zh-CN",
+        ),
         _ => ("en-US,en;q=0.9", vec!["en-US", "en"], "en-US"),
     };
     (

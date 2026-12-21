@@ -125,52 +125,68 @@ pub fn build_launch_plan_for_engine(
         args.push(format!("--fingerprint={}", seed_u32));
 
         let plat = cfg.os_and_ua.target_os.trim().to_ascii_lowercase();
-        if matches!(plat.as_str(), "macos" | "windows" | "linux") {
-            args.push(format!("--fingerprint-platform={}", plat));
-        }
-        args.push("--fingerprint-brand=Chrome".to_string());
+        let is_intel_mac_host = cfg!(all(target_os = "macos", target_arch = "x86_64"));
 
-        if plat == "macos" {
-            // 真实 Apple Silicon 芯片与 CPU 核数强绑定表（均符合现实量产规格，零畸形搭配）
-            const REAL_MAC_PROFILES: &[(&str, u32)] = &[
-                ("M1", 8),
-                ("M2", 8),
-                ("M3", 8),
-                ("M4", 10),
-                ("M2 Pro", 10),
-                ("M3 Pro", 11),
-                ("M3 Pro", 12),
-                ("M4 Pro", 12),
-                ("M4 Pro", 14),
-            ];
-            // 排除未发布/极罕见的 27.0.0，仅使用与 Chromium 148~152 同期真实的 macOS 稳定版本
-            const REAL_MAC_VERSIONS: &[&str] = &[
-                "15.7.9", "15.8.0", "26.5.1", "26.5.2", "26.6.0", "26.6.1", "26.6.2",
-            ];
-            let (gpu_model, cores) =
-                REAL_MAC_PROFILES[(seed_u32 as usize) % REAL_MAC_PROFILES.len()];
-            let mac_ver =
-                REAL_MAC_VERSIONS[((seed_u32 as usize) / 7) % REAL_MAC_VERSIONS.len()];
-            args.push(format!("--fingerprint-gpu-model={}", gpu_model));
+        // Intel x86_64 macOS 宿主机运行 macOS 环境时的关键防检测策略：
+        // 上游 fingerprint-chromium 传入 --fingerprint-platform=macos 会把 WebGL 厂商/渲染篡改为 "Apple M1..M5" 且把架构改为 "arm"，
+        // 但底层 WebGL Report（60+ 项硬件极限、缺少 ASTC 扩展、WebGPU adapter）仍是真实 Intel/AMD 显卡，会被 BrowserScan 立即标红！
+        // 因此在 Intel Mac 上保留原生 x86 架构与原生 GPU 厂商/渲染（--disable-spoofing=gpu），
+        // 同时继续通过 --fingerprint=<seed> 对 Canvas / WebGL readPixels / Audio / CPU 核数 / 补丁版本做独立 C++ 隔离。
+        if plat == "macos" && is_intel_mac_host {
+            args.push("--fingerprint-brand=Chrome".to_string());
+            args.push("--disable-spoofing=gpu".to_string());
+            const INTEL_MAC_CORES: &[u32] = &[4, 6, 8, 12, 16];
+            let cores = INTEL_MAC_CORES[(seed_u32 as usize) % INTEL_MAC_CORES.len()];
             args.push(format!("--fingerprint-hardware-concurrency={}", cores));
-            args.push(format!("--fingerprint-platform-version={}", mac_ver));
-            // W3C Device Memory 规范在真实 Chrome 中最高上报 8 GB
             args.push("--fingerprint-device-memory=8".to_string());
         } else {
-            if cfg.hardware.hardware_concurrency > 0 {
-                args.push(format!(
-                    "--fingerprint-hardware-concurrency={}",
-                    cfg.hardware.hardware_concurrency
-                ));
+            if matches!(plat.as_str(), "macos" | "windows" | "linux") {
+                args.push(format!("--fingerprint-platform={}", plat));
             }
-            if cfg.hardware.device_memory >= 1.0 {
-                let raw = cfg.hardware.device_memory.round() as u32;
-                let mem = match raw {
-                    0..=2 => 2,
-                    3..=4 => 4,
-                    _ => 8,
-                };
-                args.push(format!("--fingerprint-device-memory={}", mem));
+            args.push("--fingerprint-brand=Chrome".to_string());
+
+            if plat == "macos" {
+                // Apple Silicon 真机：真实 Apple M 芯片与 CPU 核数强绑定表（均符合现实量产规格，零畸形搭配）
+                const REAL_MAC_PROFILES: &[(&str, u32)] = &[
+                    ("M1", 8),
+                    ("M2", 8),
+                    ("M3", 8),
+                    ("M4", 10),
+                    ("M2 Pro", 10),
+                    ("M3 Pro", 11),
+                    ("M3 Pro", 12),
+                    ("M4 Pro", 12),
+                    ("M4 Pro", 14),
+                ];
+                // 排除未发布/极罕见的 27.0.0，仅使用与 Chromium 148~152 同期真实的 macOS 稳定版本
+                const REAL_MAC_VERSIONS: &[&str] = &[
+                    "15.7.9", "15.8.0", "26.5.1", "26.5.2", "26.6.0", "26.6.1", "26.6.2",
+                ];
+                let (gpu_model, cores) =
+                    REAL_MAC_PROFILES[(seed_u32 as usize) % REAL_MAC_PROFILES.len()];
+                let mac_ver =
+                    REAL_MAC_VERSIONS[((seed_u32 as usize) / 7) % REAL_MAC_VERSIONS.len()];
+                args.push(format!("--fingerprint-gpu-model={}", gpu_model));
+                args.push(format!("--fingerprint-hardware-concurrency={}", cores));
+                args.push(format!("--fingerprint-platform-version={}", mac_ver));
+                // W3C Device Memory 规范在真实 Chrome 中最高上报 8 GB
+                args.push("--fingerprint-device-memory=8".to_string());
+            } else {
+                if cfg.hardware.hardware_concurrency > 0 {
+                    args.push(format!(
+                        "--fingerprint-hardware-concurrency={}",
+                        cfg.hardware.hardware_concurrency
+                    ));
+                }
+                if cfg.hardware.device_memory >= 1.0 {
+                    let raw = cfg.hardware.device_memory.round() as u32;
+                    let mem = match raw {
+                        0..=2 => 2,
+                        3..=4 => 4,
+                        _ => 8,
+                    };
+                    args.push(format!("--fingerprint-device-memory={}", mem));
+                }
             }
         }
     } else if !native && engine_kind == BrowserEngineKind::StandardChromium {
