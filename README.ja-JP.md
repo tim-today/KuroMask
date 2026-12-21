@@ -20,6 +20,7 @@
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
+  <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent ガイド" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
 </p>
 
@@ -130,6 +131,27 @@ KuroMask デフォルトの **C++ 指紋カーネル（`fingerprint-chromium`）
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
 
 > **エンジンモード**: 推奨の **C++ 指紋カーネル（`fingerprint-chromium`）** では、各プロファイル固有の `fingerprint_seed`・対象 OS/バージョン・CPU/メモリ・タイムゾーン・言語を C++ ネイティブ起動オプション（`--fingerprint` / `--fingerprint-platform` / `--fingerprint-brand=Chrome` 等）へ直接マッピング。拡張機能や JS ラッパーを一切注入しないため、プロトタイプ検出・スタックトレース検出・バージョン不整合（Version Lie）を根本的に排除します。
+
+---
+
+## AI エージェント連携ガイド
+
+KuroMask は GUI モードおよび `--headless` デーモンモードの双方でローカル専用の **L1 REST API**（`http://127.0.0.1:17980`）を提供しており、**Claude Code / Codex / Cursor / Antigravity / OpenClaw / MCP サーバー**などの AI エージェントから独立プロファイルの作成、C++ 指紋カーネルの自動ローテーション、プロキシ検証、オンデマンド CDP 接続（`Patchright` / `nodriver` / `Zendriver`）を直接制御できます：
+
+- **[AGENTS.md](AGENTS.md)** — 自律型 AI エージェント向けの簡潔な運用ガイド（起動検知・5 ステップ手順・API 早見表・厳守すべきガードレール）。
+- **[docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md)** — 全 REST API リファレンス、`curl` および Python（`Patchright` / `nodriver`）による CDP 接続コード例、MCP ツール設計パターン、エラー対処表。
+
+```bash
+# 1. ヘッドレス制御面を起動（起動中のデスクトップアプリもそのまま利用可能）
+./kuromask --headless --listen 127.0.0.1:17980
+
+# 2. 自動化有効＋C++ 指紋カーネル自動ローテーションでプロファイル作成
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles -H 'Content-Type: application/json' \
+  -d '{"name":"agent-01","kernel_version":"auto","automation_enabled":true,"automation_engine":"patchright"}'
+
+# 3. 起動（出口 IP 事前チェックを自動実行）し、ローカル cdp_endpoint を取得
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles/<profile_id>/start -H 'Content-Type: application/json' -d '{}'
+```
 
 ---
 

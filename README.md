@@ -20,6 +20,7 @@
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
+  <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent Guide" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
 </p>
 
@@ -130,6 +131,27 @@ Verified live with KuroMask's default **C++ Fingerprint Kernel (`fingerprint-chr
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
 
 > **Engine Modes**: With the recommended **C++ Fingerprint Kernel (`fingerprint-chromium`)**, KuroMask maps each profile's unique deterministic `fingerprint_seed`, target OS/version, CPU/RAM, timezone, and locale directly to native C++ CLI switches (`--fingerprint`, `--fingerprint-platform`, `--fingerprint-brand=Chrome`, `--fingerprint-hardware-concurrency`, `--fingerprint-device-memory`, `--disable-non-proxied-udp`) without injecting any extension or JS wrapper — eliminating prototype/stack-trace detection and keeping native TLS/HTTP2 fingerprints intact.
+
+---
+
+## AI Agent Integration
+
+KuroMask exposes a loopback-only **L1 REST API** (`http://127.0.0.1:17980`) in both GUI and `--headless` daemon modes, allowing AI agents (Claude Code, Codex, Cursor, Antigravity, OpenClaw, MCP servers, and Python/Node workflows) to create isolated profiles, rotate C++ fingerprint kernels, verify proxies, and attach directly over on-demand local CDP (`Patchright` / `nodriver` / `Zendriver`):
+
+- **[AGENTS.md](AGENTS.md)** — Compact machine-readable operating guide for autonomous AI agents (discovery, 5-step lifecycle, API cheat sheet, and mandatory anti-association guardrails).
+- **[docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md)** — Full REST API reference, copy-paste `curl` + Python (`Patchright` / `nodriver`) CDP examples, MCP tool-wrapper patterns, and error handling matrix.
+
+```bash
+# 1. Start headless control plane (or reuse running KuroMask desktop app)
+./kuromask --headless --listen 127.0.0.1:17980
+
+# 2. Create an automation-enabled profile with auto-rotated C++ fingerprint kernel
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles -H 'Content-Type: application/json' \
+  -d '{"name":"agent-01","kernel_version":"auto","automation_enabled":true,"automation_engine":"patchright"}'
+
+# 3. Launch (runs exit-IP preflight automatically) and read local cdp_endpoint
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles/<profile_id>/start -H 'Content-Type: application/json' -d '{}'
+```
 
 ---
 

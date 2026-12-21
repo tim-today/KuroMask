@@ -20,6 +20,7 @@
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
+  <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent 调用指引" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
 </p>
 
@@ -130,6 +131,27 @@
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
 
 > **内核防关联机制**：在推荐的 **C++ 指纹内核（`fingerprint-chromium`）** 模式下，KuroMask 将每个环境全局唯一的确定性 `fingerprint_seed`、目标系统/版本、CPU 核心、内存、时区与语言直接映射为 C++ 原生启动参数（`--fingerprint`、`--fingerprint-platform`、`--fingerprint-brand=Chrome`、`--fingerprint-hardware-concurrency`、`--fingerprint-device-memory`、`--disable-non-proxied-udp`），全程不加载任何注入扩展、不改写 JS 原型链，彻底杜绝 Google 登录拦截、原型探测与 `Version Lie` 风险。
+
+---
+
+## AI Agent 调用指引
+
+KuroMask 在桌面 GUI 与 `--headless` 无头守护模式下均提供完全一致的本地回环 **L1 REST API**（`http://127.0.0.1:17980`），方便 **Claude Code、Codex、Cursor、Antigravity、OpenClaw、MCP Server** 及各类自定义 AI Agent 自动创建多指纹隔离环境、轮换多版本 C++ 指纹内核、检测代理并通过按需本地 CDP（`Patchright` / `nodriver` / `Zendriver`）接管浏览器：
+
+- **[AGENTS.md](AGENTS.md)** — 面向 AI Agent 自动读取的精炼操作规范（服务探测、5 步标准生命周期、API 速查表与防关联红线约束）。
+- **[docs/AI_AGENT_GUIDE.md](docs/AI_AGENT_GUIDE.md)** — 完整 REST API 字段参考、可直接运行的 `curl` 与 Python（`Patchright` / `nodriver`）CDP 挂载示例、MCP 工具封装建议及错误码排错矩阵。
+
+```bash
+# 1. 启动无头控制面（若桌面应用已在运行可直接复用 127.0.0.1:17980）
+./kuromask --headless --listen 127.0.0.1:17980
+
+# 2. 创建开启本地自动化且自动轮换 C++ 指纹内核的独立环境
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles -H 'Content-Type: application/json' \
+  -d '{"name":"agent-01","kernel_version":"auto","automation_enabled":true,"automation_engine":"patchright"}'
+
+# 3. 启动环境（自动先跑出口 IP 预检对齐时区/地理/语言）并获取本地 cdp_endpoint
+curl -s -X POST http://127.0.0.1:17980/api/v1/profiles/<profile_id>/start -H 'Content-Type: application/json' -d '{}'
+```
 
 ---
 
