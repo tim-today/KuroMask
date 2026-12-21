@@ -33,18 +33,23 @@ pub async fn run_preflight(
     timeout_sec: u64,
 ) -> Result<PreflightResult> {
     let fallback_eps = vec![
+        "https://ipinfo.io/json".to_string(),
+        "http://ip-api.com/json/?fields=status,message,countryCode,regionName,city,lat,lon,timezone,isp,query".to_string(),
         "https://ipwho.is/".to_string(),
         "https://ifconfig.co/json".to_string(),
-        "https://ipinfo.io/json".to_string(),
         "https://api.ip.sb/geoip".to_string(),
-        "http://ip-api.com/json/?fields=status,message,countryCode,regionName,city,lat,lon,timezone,isp,query".to_string(),
     ];
     let mut eps: Vec<String> = if endpoints.is_empty() {
         fallback_eps.clone()
     } else {
         let mut merged = endpoints.to_vec();
-        // 先验证用户配置的端点，失败后再尝试内置 HTTPS 端点。
-        for f in ["https://ipwho.is/", "https://ifconfig.co/json"] {
+        // 先验证用户配置的端点，失败后再尝试内置快速端点。
+        for f in [
+            "https://ipinfo.io/json",
+            "http://ip-api.com/json/?fields=status,message,countryCode,regionName,city,lat,lon,timezone,isp,query",
+            "https://ipwho.is/",
+            "https://ifconfig.co/json",
+        ] {
             if !endpoints.iter().any(|e| e == f) {
                 merged.push(f.to_string());
             }
@@ -54,8 +59,10 @@ pub async fn run_preflight(
     eps.dedup();
 
     let mut temp_bridge: Option<ProxyBridge> = None;
+    let per_req_timeout = timeout_sec.clamp(4, 8);
     let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(timeout_sec.max(5)))
+        .connect_timeout(Duration::from_secs(per_req_timeout.min(5)))
+        .timeout(Duration::from_secs(per_req_timeout))
         .user_agent("curl/8.7.1");
 
     if px.enabled && !px.protocol.eq_ignore_ascii_case("direct") {
@@ -139,7 +146,7 @@ pub fn apply_preflight_to_profile(cfg: &mut ProfileConfig, res: &mut PreflightRe
         res.aligned = true;
     }
 
-    if cfg.network_and_proxy.geolocation.mode == "auto_from_ip"
+    if cfg.network_and_proxy.geolocation.mode != "manual"
         && (res.latitude != 0.0 || res.longitude != 0.0)
     {
         cfg.network_and_proxy.geolocation.latitude = res.latitude;

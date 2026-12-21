@@ -36,7 +36,7 @@
       btn_import_zip: "Import ZIP",
       btn_new_profile: "New Profile",
       btn_launch: "Launch",
-      btn_starting: "Starting...",
+      btn_starting: "Preflighting IP...",
       btn_stop: "Stop",
       btn_edit_short: "Edit Full",
       btn_audit_short: "Audit (R01~R16)",
@@ -112,6 +112,9 @@
       batch_selected: "selected",
       batch_clear: "Clear",
       batch_proxy: "Batch Proxy",
+      batch_delete: "Batch Delete",
+      batch_delete_title: "Batch Delete Profiles",
+      batch_delete_desc: "Are you sure you want to permanently delete the selected profiles (including their cookies and local browser data)? Running profiles will be stopped first.",
       batch_export: "Export Selected ZIP",
       modal_batch_proxy_title: "Batch Configure Network Proxy",
       btn_apply_batch: "Apply to Selected",
@@ -163,6 +166,14 @@
       kernel_btn_uninstall: "Remove",
       kernel_custom_title: "Register Custom Local C++ Kernel",
       kernel_custom_add: "Add Version",
+      kernel_tab_local: "Local Installed",
+      kernel_tab_remote: "Online Catalog (Download)",
+      kernel_tab_custom: "Add Local File",
+      kernel_remote_refresh: "Refresh Online List",
+      kernel_remote_loading: "Fetching latest GitHub Releases...",
+      kernel_btn_download_local: "Download to Local",
+      kernel_incompatible_arch: "Incompatible Arch",
+      kernel_empty_local: "No C++ Fingerprint Kernel installed locally yet. Switch to 'Online Catalog' to download one with a single click.",
       profile_kernel_label: "C++ Fingerprint Kernel Version (Multi-Version Anti-Association)",
       profile_kernel_global: "Follow Global Default Kernel",
       profile_kernel_auto: "Auto-Rotate Across Installed Versions (Recommended for Multi-Profile)",
@@ -206,7 +217,7 @@
       btn_import_zip: "导入 ZIP",
       btn_new_profile: "新建环境",
       btn_launch: "启动",
-      btn_starting: "启动中...",
+      btn_starting: "预检 IP 并启动中...",
       btn_stop: "停止",
       btn_edit_short: "编辑全部指纹",
       btn_audit_short: "自检 (R01~R16)",
@@ -282,6 +293,9 @@
       batch_selected: "个已选",
       batch_clear: "取消选择",
       batch_proxy: "批量配置代理",
+      batch_delete: "批量删除",
+      batch_delete_title: "批量删除环境",
+      batch_delete_desc: "确定永久删除以下已选环境（含独立 Cookie 与浏览数据）吗？运行中的环境将先自动停止，此操作不可恢复。",
       batch_export: "导出所选 ZIP",
       modal_batch_proxy_title: "批量配置网络代理",
       btn_apply_batch: "应用到所选环境",
@@ -333,6 +347,14 @@
       kernel_btn_uninstall: "卸载",
       kernel_custom_title: "添加自定义本地 C++ 内核版本",
       kernel_custom_add: "登记版本",
+      kernel_tab_local: "本地已安装",
+      kernel_tab_remote: "网络版本清单（点击下载）",
+      kernel_tab_custom: "添加本地内核",
+      kernel_remote_refresh: "刷新网络清单",
+      kernel_remote_loading: "正在从 GitHub Releases 获取最新可用版本清单...",
+      kernel_btn_download_local: "下载到本地",
+      kernel_incompatible_arch: "不兼容当前架构",
+      kernel_empty_local: "本地暂未安装 C++ 指纹内核，请切换到「网络版本清单」一键下载安装。",
       profile_kernel_label: "C++ 指纹内核版本（多版本跨大版本防关联）",
       profile_kernel_global: "跟随全局默认内核",
       profile_kernel_auto: "自动轮换已安装版本（多环境跨大版本差异化推荐）",
@@ -376,7 +398,7 @@
       btn_import_zip: "ZIP インポート",
       btn_new_profile: "新規作成",
       btn_launch: "起動",
-      btn_starting: "起動中...",
+      btn_starting: "IP 検証・起動中...",
       btn_stop: "停止",
       btn_edit_short: "詳細編集",
       btn_audit_short: "整合性チェック",
@@ -452,6 +474,9 @@
       batch_selected: "件選択中",
       batch_clear: "選択解除",
       batch_proxy: "プロキシ一括設定",
+      batch_delete: "一括削除",
+      batch_delete_title: "プロファイル一括削除",
+      batch_delete_desc: "選択中のプロファイル（Cookie・ローカルデータ含む）を完全に削除しますか？起動中の環境は自動で停止されます。",
       batch_export: "選択を ZIP 出力",
       modal_batch_proxy_title: "ネットワークプロキシ一括設定",
       btn_apply_batch: "選択プロファイルへ適用",
@@ -503,6 +528,14 @@
       kernel_btn_uninstall: "削除",
       kernel_custom_title: "カスタムローカル C++ カーネルを登録",
       kernel_custom_add: "登録",
+      kernel_tab_local: "ローカル導入済み",
+      kernel_tab_remote: "オンライン一覧（DL）",
+      kernel_tab_custom: "ローカル追加",
+      kernel_remote_refresh: "一覧を更新",
+      kernel_remote_loading: "GitHub Releases から最新バージョン一覧を取得中...",
+      kernel_btn_download_local: "ローカルへDL",
+      kernel_incompatible_arch: "非対応アーキテクチャ",
+      kernel_empty_local: "ローカルに導入済みの C++ カーネルがありません。「オンライン一覧」からワンクリックで導入できます。",
       profile_kernel_label: "C++ 指紋カーネルバージョン（マルチバージョン分離）",
       profile_kernel_global: "全体デフォルトに従う",
       profile_kernel_auto: "導入済みバージョンを自動ローテーション（推奨）",
@@ -1073,7 +1106,9 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      toast(`${name} launched (PID ${st.pid || 0})`, false);
+      const pf = st.preflight;
+      const pfInfo = pf && pf.exit_ip ? ` · ${pf.exit_ip} (${pf.timezone || pf.country_code || ""})` : "";
+      toast(`${name} launched (PID ${st.pid || 0}${pfInfo})`, false);
       await refreshData(true);
     } catch (e) {
       if (e.data && e.data.status && e.data.status.validation) {
@@ -1746,6 +1781,63 @@
     runInspect();
   }
 
+  function openBatchDeleteModal() {
+    const ids = Array.from(state.selectedIds);
+    if (!ids.length) return;
+    const names = ids.map((id) => {
+      const found = state.profiles.find((it) => it.profile.profile_id === id);
+      return found ? `${found.profile.name} (${id})` : id;
+    });
+    const listHtml = names
+      .map((n) => `<div class="info-box-mono" style="margin-top:4px;">• ${esc(n)}</div>`)
+      .join("");
+    const body = `
+      <div class="issue-card" style="border-color:rgba(255,180,171,0.55);background:rgba(147,0,10,0.18);">
+        <div class="issue-head text-danger">${esc(t("batch_delete_title"))} (${ids.length})</div>
+        <div style="font-size:12.5px;color:var(--on-surface);line-height:1.5;">${esc(t("batch_delete_desc"))}</div>
+      </div>
+      <div class="info-box" style="max-height:220px;overflow-y:auto;">${listHtml}</div>
+    `;
+    const footer = `
+      <div></div>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_cancel"))}</button>
+        <button type="button" class="btn btn-danger" id="m-confirm-batch-del">${esc(t("batch_delete"))} (${ids.length})</button>
+      </div>
+    `;
+    openModal(`${t("batch_delete_title")} (${ids.length})`, "modal-sm", body, footer);
+    $("m-cancel").addEventListener("click", closeModal);
+    $("m-confirm-batch-del").addEventListener("click", async () => {
+      const btn = $("m-confirm-batch-del");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/v1/profiles/batch-delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile_ids: ids }),
+        });
+        const delIds = new Set(res.deleted || []);
+        delIds.forEach((id) => state.selectedIds.delete(id));
+        if (state.selectedId && delIds.has(state.selectedId)) {
+          state.selectedId = null;
+          state.inspectorOpen = false;
+        }
+        const failCnt = (res.failed || []).length;
+        toast(
+          failCnt > 0
+            ? `Deleted ${delIds.size} profiles (${failCnt} failed)`
+            : `Deleted ${delIds.size} profiles`,
+          failCnt > 0
+        );
+        closeModal();
+        await refreshData(true);
+      } catch (e) {
+        toast(e.message, true);
+        btn.disabled = false;
+      }
+    });
+  }
+
   function openBatchProxyModal(initialProxy) {
     const ids = Array.from(state.selectedIds);
     if (ids.length === 0) return;
@@ -2046,12 +2138,38 @@
             <span class="pill pill-sm pill-info" id="kernel-installed-badge">${Number(cfg.installed_fp_kernels_count || 0)} ${esc(t("kernel_status_installed"))}</span>
           </div>
           <div style="font-size:11.5px;color:var(--on-surface-variant);line-height:1.45;">${esc(t("kernel_lib_desc"))}</div>
-          ${
-            cfg.os === "macos" && cfg.arch === "amd64"
-              ? `<div style="font-size:11px;color:var(--warning);line-height:1.4;">ℹ ${esc(t("kernel_lib_intel_note"))}</div>`
-              : ""
-          }
-          <div id="kernel-lib-list" class="kernel-lib-list"></div>
+
+          <div class="kernel-tabs" role="tablist">
+            <button type="button" class="kernel-tab active" data-k-tab="local">${esc(t("kernel_tab_local"))}</button>
+            <button type="button" class="kernel-tab" data-k-tab="remote">${esc(t("kernel_tab_remote"))}</button>
+            <button type="button" class="kernel-tab" data-k-tab="custom">${esc(t("kernel_tab_custom"))}</button>
+          </div>
+
+          <div id="kernel-pane-local" class="kernel-lib-list"></div>
+
+          <div id="kernel-pane-remote" class="kernel-lib-list hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;color:var(--on-surface-variant);">
+                ${
+                  cfg.os === "macos" && cfg.arch === "amd64"
+                    ? esc(t("kernel_lib_intel_note"))
+                    : "GitHub Releases · China Mirror Auto-Fallback"
+                }
+              </span>
+              <button type="button" class="btn btn-xs btn-secondary" id="k-remote-refresh">${esc(t("kernel_remote_refresh"))}</button>
+            </div>
+            <div id="kernel-remote-list" class="kernel-lib-list"></div>
+          </div>
+
+          <div id="kernel-pane-custom" class="kernel-custom-bar hidden" style="margin-top:0;padding-top:0;border-top:none;">
+            <div style="font-size:11.5px;color:var(--on-surface-variant);">${esc(t("kernel_custom_title"))}</div>
+            <div class="kernel-custom-inputs">
+              <input type="text" class="form-input" id="k-custom-ver" placeholder="e.g. 148.0.7778.215" style="width:155px;flex:none;" />
+              <input type="text" class="form-input" id="k-custom-path" placeholder="/path/to/Chromium" style="flex:1;min-width:140px;" />
+              <button type="button" class="btn btn-sm btn-secondary" id="k-custom-browse">${esc(t("btn_browse"))}</button>
+              <button type="button" class="btn btn-sm btn-primary" id="k-custom-add">${esc(t("kernel_custom_add"))}</button>
+            </div>
+          </div>
 
           <div id="dl-progress-card" class="dl-progress-card hidden">
             <div class="dl-progress-head">
@@ -2067,16 +2185,6 @@
                 <span id="dl-progress-source" class="dl-progress-source hidden"></span>
               </div>
               <div id="dl-progress-speed"></div>
-            </div>
-          </div>
-
-          <div class="kernel-custom-bar">
-            <div style="font-size:11.5px;font-weight:600;color:var(--on-surface-variant);">${esc(t("kernel_custom_title"))}</div>
-            <div class="kernel-custom-inputs">
-              <input type="text" class="form-input" id="k-custom-ver" placeholder="e.g. 148.0.7778.215" style="width:145px;flex:none;" />
-              <input type="text" class="form-input" id="k-custom-path" placeholder="/path/to/Chromium" style="flex:1;min-width:140px;" />
-              <button type="button" class="btn btn-sm btn-secondary" id="k-custom-browse">${esc(t("btn_browse"))}</button>
-              <button type="button" class="btn btn-sm btn-primary" id="k-custom-add">${esc(t("kernel_custom_add"))}</button>
             </div>
           </div>
         </div>
@@ -2161,8 +2269,8 @@
     };
 
     const setInstallButtonsDisabled = (disabled) => {
-      document.querySelectorAll("#kernel-lib-list button").forEach((b) => {
-        b.disabled = disabled;
+      document.querySelectorAll("#kernel-pane-local button, #kernel-remote-list button").forEach((b) => {
+        if (!b.hasAttribute("data-k-incompat")) b.disabled = disabled;
       });
     };
 
@@ -2269,38 +2377,60 @@
     };
 
     let kernelsData = Array.isArray(cfg.fp_kernels) ? cfg.fp_kernels : [];
+    let remoteKernels = [];
+    let remoteLoaded = false;
     let activeKernelPath = cfg.chromium_path || cfg.detected_chromium || "";
+    let currentKernelTab = kernelsData.some((k) => k.installed) ? "local" : "remote";
 
-    const renderKernelLibrary = () => {
-      const box = $("kernel-lib-list");
+    const switchKernelTab = (tab) => {
+      currentKernelTab = tab;
+      document.querySelectorAll("[data-k-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-k-tab") === tab);
+      });
+      $("kernel-pane-local")?.classList.toggle("hidden", tab !== "local");
+      $("kernel-pane-remote")?.classList.toggle("hidden", tab !== "remote");
+      $("kernel-pane-custom")?.classList.toggle("hidden", tab !== "custom");
+      if (tab === "remote" && !remoteLoaded) {
+        loadRemoteKernelCatalog(false);
+      }
+    };
+
+    document.querySelectorAll("[data-k-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchKernelTab(btn.getAttribute("data-k-tab")));
+    });
+
+    const renderLocalKernels = () => {
+      const box = $("kernel-pane-local");
       const badge = $("kernel-installed-badge");
       if (!box) return;
-      const installedCnt = kernelsData.filter((k) => k.installed).length;
-      if (badge) badge.textContent = `${installedCnt} ${t("kernel_status_installed")}`;
-      if (!kernelsData.length) {
-        box.innerHTML = `<div style="font-size:12px;color:var(--on-surface-variant);">No prebuilt kernels listed for this platform.</div>`;
+      const installedList = kernelsData.filter((k) => k.installed);
+      if (badge) badge.textContent = `${installedList.length} ${t("kernel_status_installed")}`;
+      if (!installedList.length) {
+        box.innerHTML = `
+          <div style="font-size:12px;color:var(--on-surface-variant);padding:6px 2px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span>${esc(t("kernel_empty_local"))}</span>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-go-remote-tab">${esc(t("kernel_tab_remote"))}</button>
+          </div>
+        `;
+        $("btn-go-remote-tab")?.addEventListener("click", () => switchKernelTab("remote"));
         return;
       }
-      box.innerHTML = kernelsData
+      box.innerHTML = installedList
         .map((k) => {
-          const isActive = k.installed && k.executable_path && k.executable_path === activeKernelPath;
+          const isActive = k.executable_path && k.executable_path === activeKernelPath;
           const statusPill = isActive
             ? `<span class="pill pill-sm pill-success">${esc(t("kernel_status_active"))}</span>`
-            : k.installed
-            ? `<span class="pill pill-sm pill-info">${esc(t("kernel_status_installed"))}</span>`
-            : `<span class="pill pill-sm pill-neutral">${esc(t("kernel_status_not_installed"))}</span>`;
+            : `<span class="pill pill-sm pill-info">${esc(t("kernel_status_installed"))}</span>`;
           const recPill = k.recommended ? `<span class="pill pill-sm pill-secondary">Recommended</span>` : "";
           const customPill = k.custom ? `<span class="pill pill-sm pill-warning">Custom</span>` : "";
-          const actions = k.installed
-            ? `
-                ${
-                  isActive
-                    ? ""
-                    : `<button type="button" class="btn btn-sm btn-secondary" data-k-act="activate" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_activate"))}</button>`
-                }
-                <button type="button" class="btn btn-sm btn-danger" data-k-act="uninstall" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_uninstall"))}</button>
-              `
-            : `<button type="button" class="btn btn-sm btn-primary" data-k-act="install" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_install"))}</button>`;
+          const actions = `
+            ${
+              isActive
+                ? ""
+                : `<button type="button" class="btn btn-sm btn-secondary" data-k-act="activate" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_activate"))}</button>`
+            }
+            <button type="button" class="btn btn-sm btn-danger" data-k-act="uninstall" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_uninstall"))}</button>
+          `;
           return `
             <div class="kernel-row ${isActive ? "is-active" : ""}">
               <div class="kernel-row-main">
@@ -2309,7 +2439,7 @@
                   <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--on-surface-variant);">v${esc(k.version)}</span>
                   ${recPill}${customPill}${statusPill}
                 </div>
-                <div class="kernel-row-sub">${esc(k.installed ? k.executable_path : k.label)}</div>
+                <div class="kernel-row-sub">${esc(k.executable_path)}</div>
               </div>
               <div class="kernel-row-actions">${actions}</div>
             </div>
@@ -2321,9 +2451,7 @@
         btn.addEventListener("click", async () => {
           const act = btn.getAttribute("data-k-act");
           const ver = btn.getAttribute("data-k-ver");
-          if (act === "install") {
-            await installKernelVersion(ver);
-          } else if (act === "activate") {
+          if (act === "activate") {
             try {
               const r = await api("/api/v1/chromium/kernels/activate", {
                 method: "POST",
@@ -2349,6 +2477,7 @@
               });
               toast(`Removed kernel v${ver}`, false);
               await reloadKernelLibrary();
+              if (remoteLoaded) await loadRemoteKernelCatalog(false);
               await refreshData(true);
             } catch (e) {
               toast(e.message, true);
@@ -2357,6 +2486,91 @@
         });
       });
     };
+
+    const renderRemoteKernels = () => {
+      const box = $("kernel-remote-list");
+      if (!box) return;
+      if (!remoteKernels.length) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--on-surface-variant);padding:4px 2px;">No online releases available.</div>`;
+        return;
+      }
+      box.innerHTML = remoteKernels
+        .map((k, idx) => {
+          const sizeTxt = k.size_bytes > 0 ? fmtBytes(k.size_bytes) : "";
+          const metaParts = [k.arch_note, sizeTxt, k.published_at, k.source_repo].filter(Boolean).join(" · ");
+          const recPill = k.recommended ? `<span class="pill pill-sm pill-secondary">Recommended</span>` : "";
+          const statusPill = k.installed
+            ? `<span class="pill pill-sm pill-success">${esc(t("kernel_status_installed"))}</span>`
+            : !k.compatible
+            ? `<span class="pill pill-sm pill-warning">${esc(t("kernel_incompatible_arch"))}</span>`
+            : "";
+          const actionBtn = k.installed
+            ? `<button type="button" class="btn btn-sm btn-secondary" data-r-use="${esc(k.version)}">${esc(t("kernel_btn_activate"))}</button>`
+            : k.compatible
+            ? `<button type="button" class="btn btn-sm btn-primary" data-r-dl="${idx}">${esc(t("kernel_btn_download_local"))}</button>`
+            : `<button type="button" class="btn btn-sm btn-surface" data-k-incompat="1" disabled>${esc(t("kernel_incompatible_arch"))}</button>`;
+          return `
+            <div class="kernel-row ${k.compatible ? "" : "is-incompatible"}">
+              <div class="kernel-row-main">
+                <div class="kernel-row-title">
+                  <span>Chrome ${esc(String(k.major || ""))}</span>
+                  <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--on-surface-variant);">v${esc(k.version)}</span>
+                  ${recPill}${statusPill}
+                </div>
+                <div class="kernel-row-sub">${esc(metaParts)}</div>
+              </div>
+              <div class="kernel-row-actions">${actionBtn}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      box.querySelectorAll("[data-r-dl]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const item = remoteKernels[Number(btn.getAttribute("data-r-dl"))];
+          if (item) await installKernelVersion(item.version, item.asset_name, item.direct_url);
+        });
+      });
+      box.querySelectorAll("[data-r-use]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ver = btn.getAttribute("data-r-use");
+          try {
+            const r = await api("/api/v1/chromium/kernels/activate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ version: ver }),
+            });
+            if (r.path) {
+              activeKernelPath = r.path;
+              if ($("set-chromium")) $("set-chromium").value = r.path;
+            }
+            toast(`Default kernel switched to v${ver}`, false);
+            await reloadKernelLibrary();
+            await refreshData(true);
+            switchKernelTab("local");
+          } catch (e) {
+            toast(e.message, true);
+          }
+        });
+      });
+    };
+
+    const loadRemoteKernelCatalog = async (forceRefresh) => {
+      const box = $("kernel-remote-list");
+      if (box) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--on-surface-variant);padding:8px 2px;">${esc(t("kernel_remote_loading"))}</div>`;
+      }
+      try {
+        const res = await api(`/api/v1/chromium/kernels/remote${forceRefresh ? "?refresh=true" : ""}`);
+        remoteKernels = res.items || [];
+        remoteLoaded = true;
+        renderRemoteKernels();
+      } catch (e) {
+        if (box) box.innerHTML = `<div style="font-size:12px;color:var(--error);padding:6px 2px;">${esc(e.message)}</div>`;
+      }
+    };
+
+    $("k-remote-refresh")?.addEventListener("click", () => loadRemoteKernelCatalog(true));
 
     const reloadKernelLibrary = async () => {
       try {
@@ -2367,11 +2581,16 @@
         if ($("set-chromium") && res.active_path) {
           $("set-chromium").value = res.active_path;
         }
-        renderKernelLibrary();
+        renderLocalKernels();
+        if (remoteLoaded) {
+          const instSet = new Set(kernelsData.filter((k) => k.installed).map((k) => k.version));
+          remoteKernels = remoteKernels.map((r) => ({ ...r, installed: instSet.has(r.version) }));
+          renderRemoteKernels();
+        }
       } catch (_) {}
     };
 
-    const installKernelVersion = async (ver) => {
+    const installKernelVersion = async (ver, assetName, directUrl) => {
       setInstallButtonsDisabled(true);
       renderDownloadProgress({
         active: true,
@@ -2388,7 +2607,11 @@
         const r = await api("/api/v1/chromium/install-fp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ version: ver || "" }),
+          body: JSON.stringify({
+            version: ver || "",
+            asset_name: assetName || "",
+            direct_url: directUrl || "",
+          }),
         });
         stopProgressPoll();
         if (r.path) {
@@ -2409,6 +2632,7 @@
           toast(`C++ Fingerprint Kernel v${r.version} installed!`, false);
           await reloadKernelLibrary();
           await refreshData(true);
+          switchKernelTab("local");
         }
       } catch (e) {
         stopProgressPoll();
@@ -2425,7 +2649,8 @@
       }
     };
 
-    renderKernelLibrary();
+    renderLocalKernels();
+    switchKernelTab(currentKernelTab);
 
     // 若关闭弹窗前已有后台下载正在进行，重开设置弹窗时自动恢复显示实时进度条
     api("/api/v1/chromium/install-progress")
@@ -2447,7 +2672,12 @@
     $("k-custom-browse").addEventListener("click", async () => {
       try {
         const r = await api("/api/v1/dialog/pick-chromium", { method: "POST" });
-        if (!r.cancelled && r.path) $("k-custom-path").value = r.path;
+        if (!r.cancelled && r.path) {
+          $("k-custom-path").value = r.path;
+          if (r.guessed_version && !$("k-custom-ver").value.trim()) {
+            $("k-custom-ver").value = r.guessed_version;
+          }
+        }
       } catch (e) {
         toast(e.message, true);
       }
@@ -2471,6 +2701,7 @@
         toast(`Registered custom C++ kernel v${ver}`, false);
         await reloadKernelLibrary();
         await refreshData(true);
+        switchKernelTab("local");
       } catch (e) {
         toast(e.message, true);
       }
@@ -2481,7 +2712,7 @@
       useNativeBtn.addEventListener("click", () => {
         $("set-chromium").value = cfg.system_branded_chrome;
         activeKernelPath = cfg.system_branded_chrome;
-        renderKernelLibrary();
+        renderLocalKernels();
         toast("Switched to Official Google Chrome — No Fingerprint Diff, Cookie/Storage/IP Only (click Save to apply)", false);
       });
     }
@@ -3467,6 +3698,7 @@
     });
     $("btn-batch-export").addEventListener("click", exportBatchZip);
     $("btn-batch-proxy").addEventListener("click", openBatchProxyModal);
+    $("btn-batch-delete").addEventListener("click", openBatchDeleteModal);
     $("btn-net-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
     $("btn-tool-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));
     $("btn-foot-preflight").addEventListener("click", () => runPreflightFor(getSelectedItem()));

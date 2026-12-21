@@ -1794,3 +1794,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   align-items: center;
   flex-wrap: wrap;
 }
+.kernel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--outline-variant);
+}
+.kernel-tab {
+  flex: 1;
+  min-width: 100px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+.kernel-tab:hover {
+  color: var(--on-surface);
+  background: var(--bg-high);
+}
+.kernel-tab.active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.kernel-row.is-incompatible {
+  opacity: 0.6;
+}

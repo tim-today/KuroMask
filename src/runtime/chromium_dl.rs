@@ -800,53 +800,367 @@ pub fn expected_installed_fp_chromium(data_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteFpKernelItem {
+    pub version: String,
+    pub major: u32,
+    pub label: String,
+    pub recommended: bool,
+    pub compatible: bool,
+    pub arch_note: String,
+    pub asset_name: String,
+    pub direct_url: String,
+    pub size_bytes: u64,
+    pub published_at: String,
+    pub installed: bool,
+    pub source_repo: String,
+}
+
+fn remote_catalog_cache() -> &'static RwLock<Option<(Instant, Vec<RemoteFpKernelItem>)>> {
+    static CACHE: OnceLock<RwLock<Option<(Instant, Vec<RemoteFpKernelItem>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+fn is_allowed_fp_download_url(url: &str) -> bool {
+    url.starts_with("https://github.com/adryfish/fingerprint-chromium/releases/download/")
+        || url.starts_with(
+            "https://github.com/pocchian/fingerprint-chromium-macos-x86_64/releases/download/",
+        )
+}
+
+/// 尝试从所选本地浏览器路径中自动推断版本号（支持 macOS Info.plist、.kuromask-fp-chromium 标记或路径中的四段版本号）。
+pub fn guess_version_from_binary_path(path: &Path) -> Option<String> {
+    // 1. 向上查找 .kuromask-fp-chromium 标记文件
+    let mut cur = path.parent();
+    for _ in 0..5 {
+        if let Some(dir) = cur {
+            if let Ok(s) = fs::read_to_string(dir.join(".kuromask-fp-chromium")) {
+                let v = s.trim().to_string();
+                if parse_major_version(&v).is_some() {
+                    return Some(v);
+                }
+            }
+            // macOS .app/Contents/Info.plist 提取 CFBundleShortVersionString
+            let plist = dir.join("Info.plist");
+            if plist.is_file() {
+                if let Ok(raw) = fs::read_to_string(&plist) {
+                    if let Some(pos) = raw.find("CFBundleShortVersionString") {
+                        let tail = &raw[pos..];
+                        if let Some(s1) = tail.find("<string>") {
+                            let after = &tail[s1 + 8..];
+                            if let Some(s2) = after.find("</string>") {
+                                let cand = after[..s2].trim();
+                                if parse_major_version(cand).is_some() {
+                                    return Some(cand.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cur = dir.parent();
+        } else {
+            break;
+        }
+    }
+    // 2. 路径中提取形如 148.0.7778.215 的版本串
+    let full = path.to_string_lossy();
+    for token in full.split(|c: char| !c.is_ascii_digit() && c != '.') {
+        let parts: Vec<&str> = token.split('.').collect();
+        if parts.len() >= 3
+            && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+            && parse_major_version(token).map(|m| m >= 100 && m <= 300).unwrap_or(false)
+        {
+            return Some(token.to_string());
+        }
+    }
+    None
+}
+
+/// 在线拉取当前平台可用的多版本 C++ 指纹内核清单（实时查询 GitHub Releases API + 内置清单兜底 + 5 分钟内存缓存）。
+pub async fn fetch_remote_fp_kernel_catalog(
+    data_dir: &Path,
+    force_refresh: bool,
+) -> Vec<RemoteFpKernelItem> {
+    let installed_set: std::collections::HashSet<String> = list_fp_kernels(data_dir)
+        .into_iter()
+        .filter(|k| k.installed)
+        .map(|k| k.version)
+        .collect();
+
+    if !force_refresh {
+        if let Some((ts, cached)) = remote_catalog_cache().read().unwrap().as_ref() {
+            if ts.elapsed() < Duration::from_secs(300) && !cached.is_empty() {
+                let mut out = cached.clone();
+                for item in &mut out {
+                    item.installed = installed_set.contains(&item.version);
+                }
+                return out;
+            }
+        }
+    }
+
+    let mut map: BTreeMap<String, RemoteFpKernelItem> = BTreeMap::new();
+    // 1. 先载入内置已验证清单作为保底
+    for entry in fp_chromium_catalog() {
+        let repo = if entry.direct_url.contains("pocchian/") {
+            "pocchian/fingerprint-chromium-macos-x86_64"
+        } else {
+            "adryfish/fingerprint-chromium"
+        };
+        map.insert(
+            entry.version.to_string(),
+            RemoteFpKernelItem {
+                version: entry.version.to_string(),
+                major: parse_major_version(entry.version).unwrap_or(0),
+                label: entry.label.to_string(),
+                recommended: entry.recommended,
+                compatible: true,
+                arch_note: if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+                    "macOS Intel x64".to_string()
+                } else if cfg!(target_os = "macos") {
+                    "macOS Apple Silicon".to_string()
+                } else if cfg!(target_os = "windows") {
+                    "Windows x64".to_string()
+                } else {
+                    "Linux x64".to_string()
+                },
+                asset_name: entry.asset_name.to_string(),
+                direct_url: entry.direct_url.to_string(),
+                size_bytes: 0,
+                published_at: String::new(),
+                installed: installed_set.contains(entry.version),
+                source_repo: repo.to_string(),
+            },
+        );
+    }
+
+    // 2. 实时查询 GitHub Releases API 合并最新可用版本
+    if let Ok(client) = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(8))
+        .user_agent("KuroMask/1.3")
+        .build()
+    {
+        let repos: &[&str] = if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+            &[
+                "pocchian/fingerprint-chromium-macos-x86_64",
+                "adryfish/fingerprint-chromium",
+            ]
+        } else {
+            &["adryfish/fingerprint-chromium"]
+        };
+
+        for repo in repos {
+            let api_url = format!("https://api.github.com/repos/{}/releases?per_page=10", repo);
+            let Ok(resp) = client.get(&api_url).send().await else {
+                continue;
+            };
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(releases) = resp.json::<Vec<serde_json::Value>>().await else {
+                continue;
+            };
+            for rel in releases {
+                let tag = rel
+                    .get("tag_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                let ver = tag.trim_start_matches(['v', 'V']).to_string();
+                let Some(major) = parse_major_version(&ver) else {
+                    continue;
+                };
+                if major < 130 {
+                    continue;
+                }
+                let published = rel
+                    .get("published_at")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .chars()
+                    .take(10)
+                    .collect::<String>();
+                let Some(assets) = rel.get("assets").and_then(|v| v.as_array()) else {
+                    continue;
+                };
+
+                // 按当前 OS/架构挑出对应资产包
+                let matched = assets.iter().find_map(|a| {
+                    let name = a.get("name").and_then(|v| v.as_str())?;
+                    let dl = a.get("browser_download_url").and_then(|v| v.as_str())?;
+                    let sz = a.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let low = name.to_ascii_lowercase();
+                    if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+                        if *repo == "pocchian/fingerprint-chromium-macos-x86_64"
+                            && low.ends_with(".dmg")
+                        {
+                            return Some((name.to_string(), dl.to_string(), sz, true, "macOS Intel x64 (Native)".to_string()));
+                        }
+                        if *repo == "adryfish/fingerprint-chromium" && low.ends_with("_macos.dmg") {
+                            return Some((name.to_string(), dl.to_string(), sz, false, "macOS Apple Silicon (arm64 only)".to_string()));
+                        }
+                        None
+                    } else if cfg!(target_os = "macos") {
+                        if low.ends_with("_macos.dmg") {
+                            Some((name.to_string(), dl.to_string(), sz, true, "macOS Apple Silicon".to_string()))
+                        } else {
+                            None
+                        }
+                    } else if cfg!(target_os = "windows") {
+                        if low.ends_with("_windows_x64.zip") {
+                            Some((name.to_string(), dl.to_string(), sz, true, "Windows x64".to_string()))
+                        } else {
+                            None
+                        }
+                    } else if cfg!(target_os = "linux") {
+                        if low.ends_with("_linux.tar.xz") {
+                            Some((name.to_string(), dl.to_string(), sz, true, "Linux x64".to_string()))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                });
+
+                if let Some((asset_name, direct_url, size_bytes, compatible, arch_note)) = matched {
+                    let entry = map.entry(ver.clone()).or_insert_with(|| RemoteFpKernelItem {
+                        version: ver.clone(),
+                        major,
+                        label: format!("Chromium {} ({})", major, arch_note),
+                        recommended: ver == recommended_fp_chromium_version(),
+                        compatible,
+                        arch_note: arch_note.clone(),
+                        asset_name: asset_name.clone(),
+                        direct_url: direct_url.clone(),
+                        size_bytes,
+                        published_at: published.clone(),
+                        installed: installed_set.contains(&ver),
+                        source_repo: (*repo).to_string(),
+                    });
+                    if entry.size_bytes == 0 {
+                        entry.size_bytes = size_bytes;
+                    }
+                    if entry.published_at.is_empty() {
+                        entry.published_at = published;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut list: Vec<RemoteFpKernelItem> = map.into_values().collect();
+    // 兼容当前架构的排前面，同组按主版本倒序
+    list.sort_by(|a, b| {
+        b.compatible
+            .cmp(&a.compatible)
+            .then_with(|| b.major.cmp(&a.major))
+            .then_with(|| b.version.cmp(&a.version))
+    });
+    *remote_catalog_cache().write().unwrap() = Some((Instant::now(), list.clone()));
+    list
+}
+
 /// 一键下载并安装默认推荐版 C++ 指纹内核。
 pub async fn download_and_install_fp_chromium(data_dir: &Path) -> Result<PathBuf> {
     let info = download_and_install_fp_chromium_version(data_dir, None).await?;
     Ok(PathBuf::from(info.executable_path))
 }
 
-/// 一键下载并安装指定版本的 C++ 指纹内核（`version = None` 则安装当前平台推荐版），
+/// 一键下载并安装指定版本的 C++ 指纹内核（支持内置清单或在线 GitHub Release 白名单 URL），
 /// 安装到 `<data_dir>/fingerprint-chromium/versions/<version>/`，并实时更新下载与解压进度。
 pub async fn download_and_install_fp_chromium_version(
     data_dir: &Path,
     version: Option<&str>,
 ) -> Result<FpKernelInfo> {
-    let catalog = fp_chromium_catalog();
-    let target_entry = match version.map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        Some(want) => catalog
-            .into_iter()
-            .find(|e| {
-                e.version.eq_ignore_ascii_case(want)
-                    || parse_major_version(e.version) == parse_major_version(want)
-            })
-            .ok_or_else(|| {
+    download_and_install_fp_chromium_with_override(data_dir, version, None, None).await
+}
+
+pub async fn download_and_install_fp_chromium_with_override(
+    data_dir: &Path,
+    version: Option<&str>,
+    override_asset_name: Option<&str>,
+    override_direct_url: Option<&str>,
+) -> Result<FpKernelInfo> {
+    let (ver, label, recommended, asset_name, direct_url): (String, String, bool, String, String) =
+        if let (Some(want_ver), Some(asset), Some(url)) = (
+            version.map(str::trim).filter(|s| !s.is_empty()),
+            override_asset_name.map(str::trim).filter(|s| !s.is_empty()),
+            override_direct_url.map(str::trim).filter(|s| !s.is_empty()),
+        ) {
+            if !is_allowed_fp_download_url(url) {
+                return Err(anyhow!("Download URL is not in the trusted fingerprint-chromium release allowlist"));
+            }
+            let clean_ver = want_ver.trim_start_matches(['v', 'V']).to_string();
+            let major = parse_major_version(&clean_ver)
+                .ok_or_else(|| anyhow!("Invalid kernel version {:?}", want_ver))?;
+            (
+                clean_ver.clone(),
+                format!("Chromium {}", major),
+                clean_ver == recommended_fp_chromium_version(),
+                asset.to_string(),
+                url.to_string(),
+            )
+        } else {
+            let catalog = fp_chromium_catalog();
+            let found = match version.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                Some(want) => {
+                    if let Some(e) = catalog.into_iter().find(|e| {
+                        e.version.eq_ignore_ascii_case(want)
+                            || parse_major_version(e.version) == parse_major_version(want)
+                    }) {
+                        Some((
+                            e.version.to_string(),
+                            e.label.to_string(),
+                            e.recommended,
+                            e.asset_name.to_string(),
+                            e.direct_url.to_string(),
+                        ))
+                    } else {
+                        // 内置清单未命中时，自动查一次在线清单
+                        fetch_remote_fp_kernel_catalog(data_dir, false)
+                            .await
+                            .into_iter()
+                            .find(|r| {
+                                r.compatible
+                                    && (r.version.eq_ignore_ascii_case(want)
+                                        || parse_major_version(&r.version)
+                                            == parse_major_version(want))
+                            })
+                            .map(|r| (r.version, r.label, r.recommended, r.asset_name, r.direct_url))
+                    }
+                }
+                None => catalog.into_iter().find(|e| e.recommended).map(|e| {
+                    (
+                        e.version.to_string(),
+                        e.label.to_string(),
+                        e.recommended,
+                        e.asset_name.to_string(),
+                        e.direct_url.to_string(),
+                    )
+                }),
+            };
+            found.ok_or_else(|| {
                 anyhow!(
                     "C++ Fingerprint Kernel version {:?} is not available for this OS/arch",
-                    want
+                    version.unwrap_or("recommended")
                 )
-            })?,
-        None => catalog
-            .into_iter()
-            .find(|e| e.recommended)
-            .ok_or_else(|| {
-                anyhow!("Unsupported OS/arch for automatic fingerprint-chromium download")
-            })?,
-    };
+            })?
+        };
 
     // 若该版本已安装（包括兼容老版单目录），直接返回
     if let Some(existing) = list_fp_kernels(data_dir)
         .into_iter()
-        .find(|k| k.installed && k.version == target_entry.version)
+        .find(|k| k.installed && k.version == ver)
     {
         return Ok(existing);
     }
 
-    let ver = target_entry.version;
-    let mut session = DownloadSessionGuard::acquire("fingerprint_chromium", ver)?;
+    let mut session = DownloadSessionGuard::acquire("fingerprint_chromium", &ver)?;
 
     let res: Result<PathBuf> = async {
-        let direct_url = target_entry.direct_url.to_string();
         let sources = [
             ("ghfast.top Mirror", format!("https://ghfast.top/{}", direct_url)),
             ("GitHub Official", direct_url.clone()),
@@ -856,9 +1170,9 @@ pub async fn download_and_install_fp_chromium_version(
         let target_root = data_dir
             .join("fingerprint-chromium")
             .join("versions")
-            .join(ver);
+            .join(&ver);
         fs::create_dir_all(&target_root)?;
-        let dl_path = target_root.join(target_entry.asset_name);
+        let dl_path = target_root.join(&asset_name);
 
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
@@ -888,7 +1202,7 @@ pub async fn download_and_install_fp_chromium_version(
         .map_err(|e| anyhow!("extract task panicked: {}", e))?;
         extract_res?;
 
-        let _ = fs::write(target_root.join(".kuromask-fp-chromium"), ver);
+        let _ = fs::write(target_root.join(".kuromask-fp-chromium"), &ver);
 
         find_fp_binary_in_dir(&target_root).ok_or_else(|| {
             anyhow!(
@@ -904,10 +1218,10 @@ pub async fn download_and_install_fp_chromium_version(
         Ok(bin) => {
             session.mark_done(&bin);
             Ok(FpKernelInfo {
-                version: ver.to_string(),
-                major: parse_major_version(ver).unwrap_or(0),
-                label: target_entry.label.to_string(),
-                recommended: target_entry.recommended,
+                major: parse_major_version(&ver).unwrap_or(0),
+                version: ver,
+                label,
+                recommended,
                 installed: true,
                 custom: false,
                 downloadable: true,

@@ -103,6 +103,10 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         )
         .route("/api/v1/chromium/kernels", get(handle_list_fp_kernels))
         .route(
+            "/api/v1/chromium/kernels/remote",
+            get(handle_list_remote_fp_kernels),
+        )
+        .route(
             "/api/v1/chromium/kernels/activate",
             post(handle_activate_fp_kernel),
         )
@@ -128,6 +132,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         .route("/api/v1/profiles/import", post(handle_import_zip))
         .route("/api/v1/profiles/export-batch", post(handle_export_batch_zip))
         .route("/api/v1/profiles/batch-proxy", post(handle_batch_proxy))
+        .route("/api/v1/profiles/batch-delete", post(handle_batch_delete))
         .route("/api/v1/proxy/test", post(handle_test_proxy))
         .route("/api/v1/proxy/ssh-inspect", post(handle_ssh_inspect))
         .route("/api/v1/proxy/ssh-deploy", post(handle_ssh_deploy_proxy))
@@ -333,6 +338,10 @@ struct InstallFpReq {
     #[serde(default)]
     version: String,
     #[serde(default)]
+    asset_name: String,
+    #[serde(default)]
+    direct_url: String,
+    #[serde(default)]
     activate: Option<bool>,
 }
 
@@ -348,8 +357,20 @@ async fn handle_install_fp_chromium(State(st): State<AppState>, body: Bytes) -> 
     } else {
         Some(req.version.trim())
     };
-    match crate::runtime::chromium_dl::download_and_install_fp_chromium_version(&data_dir, ver_opt)
-        .await
+    let asset_opt = if req.asset_name.trim().is_empty() {
+        None
+    } else {
+        Some(req.asset_name.trim())
+    };
+    let url_opt = if req.direct_url.trim().is_empty() {
+        None
+    } else {
+        Some(req.direct_url.trim())
+    };
+    match crate::runtime::chromium_dl::download_and_install_fp_chromium_with_override(
+        &data_dir, ver_opt, asset_opt, url_opt,
+    )
+    .await
     {
         Ok(info) => {
             let path_str = info.executable_path.clone();
@@ -406,6 +427,24 @@ async fn handle_list_fp_kernels(State(st): State<AppState>) -> impl IntoResponse
         "installed_count": installed_count,
         "active_path": active_path,
         "active_version": active_version,
+        "os": st.adapter.os_name(),
+        "arch": st.adapter.arch_name(),
+    }))
+}
+
+async fn handle_list_remote_fp_kernels(
+    State(st): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    let force = q
+        .get("refresh")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+    let items =
+        crate::runtime::chromium_dl::fetch_remote_fp_kernel_catalog(&data_dir, force).await;
+    Json(json!({
+        "items": items,
         "os": st.adapter.os_name(),
         "arch": st.adapter.arch_name(),
     }))
@@ -559,11 +598,19 @@ async fn handle_dialog_pick_chromium(State(rst): State<RouterState>) -> Response
         reply: tx,
     });
     match rx.await {
-        Ok(Some(path)) => (
-            StatusCode::OK,
-            Json(json!({ "cancelled": false, "path": path.display().to_string() })),
-        )
-            .into_response(),
+        Ok(Some(path)) => {
+            let guessed =
+                crate::runtime::chromium_dl::guess_version_from_binary_path(&path).unwrap_or_default();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "cancelled": false,
+                    "path": path.display().to_string(),
+                    "guessed_version": guessed,
+                })),
+            )
+                .into_response()
+        }
         Ok(None) => (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
         Err(_) => err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog cancelled".into()),
     }
@@ -625,11 +672,19 @@ async fn handle_dialog_pick_ssh_key(State(rst): State<RouterState>) -> Response 
         reply: tx,
     });
     match rx.await {
-        Ok(Some(path)) => (
-            StatusCode::OK,
-            Json(json!({ "cancelled": false, "path": path.display().to_string() })),
-        )
-            .into_response(),
+        Ok(Some(path)) => {
+            let guessed =
+                crate::runtime::chromium_dl::guess_version_from_binary_path(&path).unwrap_or_default();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "cancelled": false,
+                    "path": path.display().to_string(),
+                    "guessed_version": guessed,
+                })),
+            )
+                .into_response()
+        }
         Ok(None) => (StatusCode::OK, Json(json!({ "cancelled": true }))).into_response(),
         Err(_) => err_json(StatusCode::INTERNAL_SERVER_ERROR, "Dialog cancelled".into()),
     }
@@ -754,6 +809,38 @@ async fn handle_dialog_export_batch(
 struct BatchProxyReq {
     profile_ids: Vec<String>,
     proxy: ProxyConfig,
+}
+
+#[derive(Deserialize)]
+struct BatchDeleteReq {
+    profile_ids: Vec<String>,
+}
+
+async fn handle_batch_delete(
+    State(st): State<AppState>,
+    Json(req): Json<BatchDeleteReq>,
+) -> Response {
+    if req.profile_ids.is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "No profiles selected".into());
+    }
+    let mut deleted: Vec<String> = Vec::new();
+    let mut failed: Vec<Value> = Vec::new();
+    for id in req.profile_ids {
+        let _ = st.rt_mgr.stop(&id);
+        match st.store.delete(&id) {
+            Ok(()) => deleted.push(id),
+            Err(e) => failed.push(json!({ "profile_id": id, "error": e.to_string() })),
+        }
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "deleted": deleted,
+            "deleted_count": deleted.len(),
+            "failed": failed,
+        })),
+    )
+        .into_response()
 }
 
 async fn handle_batch_proxy(

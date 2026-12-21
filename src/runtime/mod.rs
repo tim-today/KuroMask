@@ -204,12 +204,12 @@ impl RuntimeManager {
         cfg.fonts.host_cjk_fallback_policy.preserved_cjk_fonts =
             self.adapter.host_cjk_fallback_fonts();
 
-        // 2. 启动前出口 IP / 时区 / 语言预检：
-        // 无论代理还是直连（例如宿主机开启了 Clash / WARP / VPN），均在启动前自动对齐真实出口 IP 时区，
-        // 彻底避免随机默认时区（如 America/Los_Angeles）与真实出口 IP（如 Asia/Tokyo）冲突触发 PixelScan Masking detected。
+        // 2. 启动前强制自动出口 IP / 时区 / 地理位置预检：
+        // 无论是否配置代理、也不论此前是否手动点过“预检 IP”，每次正常启动都必须先实时探测最新出口 IP，
+        // 拿到结果并对齐时区与经纬度后再拉起浏览器，彻底杜绝残留旧时区/旧位置导致指纹不一致。
         let mut preflight_res = None;
         let proxy_enabled = cfg.network_and_proxy.proxy.enabled;
-        if cfg.network_and_proxy.ip_preflight.enabled && !opts.skip_preflight {
+        if !opts.skip_preflight {
             let (default_eps, timeout_sec) = {
                 let ac = self.app_cfg.read().unwrap();
                 (ac.probe_endpoints.clone(), ac.preflight_timeout_sec)
@@ -219,11 +219,7 @@ impl RuntimeManager {
             } else {
                 cfg.network_and_proxy.ip_preflight.probe_endpoints.clone()
             };
-            let effective_timeout = if proxy_enabled {
-                timeout_sec
-            } else {
-                timeout_sec.min(5)
-            };
+            let effective_timeout = timeout_sec.max(6);
             match run_preflight(&cfg.network_and_proxy.proxy, &eps, effective_timeout).await {
                 Ok(mut res) => {
                     apply_preflight_to_profile(&mut cfg, &mut res);
@@ -233,9 +229,13 @@ impl RuntimeManager {
                     preflight_res = Some(res);
                 }
                 Err(e) => {
-                    if proxy_enabled && cfg.network_and_proxy.ip_preflight.block_on_proxy_error {
-                        return Err((format!("Launch blocked (proxy preflight failed): {}", e), None));
-                    }
+                    return Err((
+                        format!(
+                            "Launch blocked: automatic exit IP preflight failed (timezone/location could not be aligned): {}",
+                            e
+                        ),
+                        None,
+                    ));
                 }
             }
         }

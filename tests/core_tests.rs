@@ -1380,4 +1380,77 @@ async fn multi_version_fp_kernel_library_binding_rotation_and_downgrade_guard() 
     // 4. Uninstall removes the custom registration cleanly
     uninstall_fp_chromium_version(&data, "148.0.7778.215").unwrap();
     assert!(resolve_fp_kernel_by_version(&data, "148.0.7778.215").is_none());
+
+    // 5. Auto-guess version from path / marker
+    let marker_dir = tmp.path().join("custom_v146");
+    std::fs::create_dir_all(&marker_dir).unwrap();
+    std::fs::write(marker_dir.join(".kuromask-fp-chromium"), "146.0.7680.12").unwrap();
+    let fake_bin = marker_dir.join("Chromium");
+    std::fs::write(&fake_bin, b"bin").unwrap();
+    assert_eq!(
+        kuromask::runtime::chromium_dl::guess_version_from_binary_path(&fake_bin),
+        Some("146.0.7680.12".to_string())
+    );
+}
+
+#[tokio::test]
+async fn batch_delete_api_removes_multiple_profiles() {
+    use kuromask::platform::PlatformAdapter;
+    use kuromask::storage::ListFilter;
+    let tmp = tempdir().unwrap();
+    let data = tmp.path().to_owned();
+    let store = Arc::new(Store::new(data.clone()).unwrap());
+    let fp_reg = Arc::new(Registry::new(None, None).unwrap());
+    let adapter: Arc<dyn PlatformAdapter> = Arc::from(new_adapter());
+    let app_cfg = Arc::new(RwLock::new(AppConfig::default_with_dir(data.clone())));
+    let ext_mgr = Arc::new(ExtensionManager::new(data.clone()).unwrap());
+    let rt_mgr = Arc::new(RuntimeManager::new(
+        Arc::clone(&app_cfg),
+        Arc::clone(&adapter),
+        Arc::clone(&store),
+        Arc::clone(&ext_mgr),
+    ));
+    let auto_ctl = Arc::new(AutomationController::new(None));
+    let app = build_router(AppState {
+        app_cfg,
+        adapter,
+        store: Arc::clone(&store),
+        fp_reg: Arc::clone(&fp_reg),
+        rt_mgr,
+        auto_ctl,
+    });
+
+    let mut ids = Vec::new();
+    for name in ["BatchDel-A", "BatchDel-B"] {
+        let cfg = fp_reg
+            .generate(
+                "preset_pool",
+                &GenerateOptions {
+                    name: name.into(),
+                    host_os: "macos".into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let saved = store.create(&cfg).unwrap();
+        ids.push(saved.profile_id);
+    }
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/profiles/batch-delete")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({ "profile_ids": ids }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+    let val: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(val["deleted_count"], 2);
+    assert!(store.list(&ListFilter::default()).unwrap().is_empty());
 }
