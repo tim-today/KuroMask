@@ -20,6 +20,16 @@
       dl_stage_error: "Download failed",
       dl_eta_prefix: "ETA",
       btn_settings: "Settings",
+      btn_about: "About",
+      modal_about_title: "About KuroMask",
+      about_intro: "KuroMask is a local-first, cross-platform multi-fingerprint & multi-profile isolated browser desktop studio built in Rust. It features a Multi-Version C++ Fingerprint Kernel Library (zero --load-extension, zero JS prototype hooks, zero Version Lie), Zero-MITM native TLS proxy bridge, built-in pure-Rust SSH Tunnel & 3-Step Remote Proxy Wizard, mandatory pre-launch exit IP/timezone/geo alignment, and cross-machine profile migration.",
+      about_links_title: "Project & Open Source Links",
+      about_btn_check_update: "Check for Updates",
+      about_up_to_date: "You are on the latest version",
+      about_update_found: "New version available",
+      about_update_go: "Go to GitHub Release ↗",
+      about_check_failed: "Unable to reach GitHub Releases right now",
+      badge_update_prefix: "Update",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
       sidebar_running_only: "Running Only",
@@ -201,6 +211,16 @@
       dl_stage_error: "下载失败",
       dl_eta_prefix: "剩余",
       btn_settings: "设置",
+      btn_about: "关于",
+      modal_about_title: "关于 KuroMask",
+      about_intro: "KuroMask 是一款基于 Rust 构建的本地优先、跨平台多指纹多环境防关联隔离浏览器桌面工作台。内置多版本 C++ 指纹内核版本库（零 --load-extension、零 JS 原型注入、零 Version Lie）、零 MITM 原生 TLS 代理桥、纯 Rust SSH 隧道与 3 步远端代理一键部署向导、启动前强制出口 IP/时区/位置对齐以及跨机完整迁移能力。",
+      about_links_title: "项目开源与发布链接",
+      about_btn_check_update: "立即检查更新",
+      about_up_to_date: "当前已是最新版本",
+      about_update_found: "发现新版本可升级",
+      about_update_go: "前往 GitHub 下载更新 ↗",
+      about_check_failed: "暂无法连接 GitHub 检查最新版本",
+      badge_update_prefix: "有新版本",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
       sidebar_running_only: "仅看运行中",
@@ -382,6 +402,16 @@
       dl_stage_error: "ダウンロード失敗",
       dl_eta_prefix: "残り",
       btn_settings: "設定",
+      btn_about: "概要",
+      modal_about_title: "KuroMask について",
+      about_intro: "KuroMask は Rust 製のローカルファースト・クロスプラットフォーム対応マルチ指紋分離ブラウザスタジオです。マルチバージョン C++ 指紋カーネルライブラリ（ゼロ拡張・ゼロ JS フック・ゼロ Version Lie）、Zero-MITM ネイティブ TLS プロキシブリッジ、純 Rust SSH トンネル＆自動プロキシ構築ウィザード、起動前出口 IP/タイムゾーン整合、別マシン移行機能を備えています。",
+      about_links_title: "プロジェクト・GitHub リンク",
+      about_btn_check_update: "アップデート確認",
+      about_up_to_date: "最新バージョンを使用中です",
+      about_update_found: "新しいバージョンが利用可能",
+      about_update_go: "GitHub リリースへ移動 ↗",
+      about_check_failed: "GitHub への接続に失敗しました",
+      badge_update_prefix: "更新あり",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
       sidebar_running_only: "起動中のみ",
@@ -553,6 +583,7 @@
     settings: null,
     presets: [],
     kernels: [],
+    updateInfo: null,
     profiles: [], // [{ profile, status }]
     selectedId: null,
     sidebarOpen: false,
@@ -689,6 +720,7 @@
       verBadge.textContent = `v${h.version} Studio`;
     }
     $("badge-local-api").textContent = `${t("status_local_only")} · ${h.listen_addr}`;
+    renderUpdateBadge();
     const btn = $("btn-chromium-status");
     const dot = $("dot-chromium-status");
     const txt = $("txt-chromium-status");
@@ -2093,6 +2125,145 @@
         toast(e.message, true);
       }
     });
+  }
+
+  function renderUpdateBadge() {
+    const el = $("badge-update-avail");
+    if (!el) return;
+    const u = state.updateInfo;
+    if (u && u.has_update && u.latest_version) {
+      el.textContent = `↑ ${t("badge_update_prefix")} v${u.latest_version}`;
+      el.title = `${t("about_update_found")}: v${u.latest_version} — ${u.release_url}`;
+      el.classList.remove("hidden");
+    } else {
+      el.classList.add("hidden");
+    }
+  }
+
+  async function checkForAppUpdate(force) {
+    try {
+      const info = await api(`/api/v1/update/check${force ? "?refresh=true" : ""}`);
+      state.updateInfo = info;
+      renderUpdateBadge();
+      return info;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function openAboutModal() {
+    const h = state.health || {};
+    const curVer = h.version || state.updateInfo?.current_version || "";
+    const repoUrl = "https://github.com/tim-today/KuroMask";
+    const releasesUrl = "https://github.com/tim-today/KuroMask/releases";
+    const issuesUrl = "https://github.com/tim-today/KuroMask/issues";
+
+    const buildUpdateBox = (u) => {
+      if (!u) {
+        return `<div class="info-box"><div class="info-box-line">Checking GitHub Releases...</div></div>`;
+      }
+      if (u.has_update) {
+        return `
+          <div class="issue-card" style="border-color:rgba(52,211,153,0.6);background:rgba(16,185,129,0.12);">
+            <div class="issue-head text-success">↑ ${esc(t("about_update_found"))}: v${esc(u.latest_version)} ${u.published_at ? `(${esc(u.published_at)})` : ""}</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px;">
+              <span style="font-size:12px;color:var(--on-surface);">Current: v${esc(u.current_version)} → Latest: v${esc(u.latest_version)}</span>
+              <button type="button" class="btn btn-sm btn-primary" id="about-go-release">${esc(t("about_update_go"))}</button>
+            </div>
+          </div>
+        `;
+      }
+      if (u.checked) {
+        return `
+          <div class="issue-card" style="border-color:rgba(56,189,248,0.4);background:rgba(56,189,248,0.08);">
+            <div class="issue-head text-info">✓ ${esc(t("about_up_to_date"))} (v${esc(u.current_version)})</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="info-box">
+          <div class="info-box-line text-muted">${esc(t("about_check_failed"))}</div>
+        </div>
+      `;
+    };
+
+    const body = `
+      <div class="about-hero">
+        <img src="/assets/app_icon.png" alt="KuroMask" />
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:18px;">KuroMask Studio</strong>
+            <span class="pill pill-sm pill-info">v${esc(curVer)}</span>
+            <span class="pill pill-sm pill-neutral">MIT License</span>
+          </div>
+          <div style="font-size:12px;color:var(--on-surface-variant);margin-top:4px;">
+            ${esc(h.os || "")} / ${esc(h.arch || "")} · Local-First Multi-Fingerprint Browser Studio
+          </div>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <p class="about-desc">${esc(t("about_intro"))}</p>
+      </div>
+
+      <div id="about-update-slot">${buildUpdateBox(state.updateInfo)}</div>
+
+      <div class="info-box">
+        <div class="info-box-title">${esc(t("about_links_title"))}</div>
+        <div class="info-box-mono selectable">${esc(repoUrl)}</div>
+        <div class="link-row" style="margin-top:6px;">
+          <a class="ext-link" data-ext-url="${esc(repoUrl)}">GitHub Repository ↗</a>
+          <a class="ext-link" data-ext-url="${esc(releasesUrl)}">GitHub Releases ↗</a>
+          <a class="ext-link" data-ext-url="${esc(issuesUrl)}">Feedback &amp; Issues ↗</a>
+        </div>
+      </div>
+    `;
+    const footer = `
+      <button type="button" class="btn btn-secondary" id="about-check-btn">${esc(t("about_btn_check_update"))}</button>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-primary" id="m-cancel">${esc(t("btn_close"))}</button>
+      </div>
+    `;
+    openModal(t("modal_about_title"), "modal-md", body, footer);
+
+    const bindReleaseBtn = () => {
+      const goBtn = $("about-go-release");
+      if (goBtn) {
+        goBtn.addEventListener("click", () => {
+          openExternalUrl(state.updateInfo?.release_url || releasesUrl);
+        });
+      }
+    };
+    bindReleaseBtn();
+
+    $("modal-body").querySelectorAll("[data-ext-url]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openExternalUrl(a.getAttribute("data-ext-url"));
+      });
+    });
+
+    $("about-check-btn").addEventListener("click", async () => {
+      const btn = $("about-check-btn");
+      btn.disabled = true;
+      const slot = $("about-update-slot");
+      if (slot) slot.innerHTML = buildUpdateBox(null);
+      const info = await checkForAppUpdate(true);
+      if (slot) slot.innerHTML = buildUpdateBox(info);
+      bindReleaseBtn();
+      btn.disabled = false;
+    });
+
+    $("m-cancel").addEventListener("click", closeModal);
+
+    if (!state.updateInfo || !state.updateInfo.checked) {
+      const info = await checkForAppUpdate(false);
+      const slot = $("about-update-slot");
+      if (slot && $("about-check-btn")) {
+        slot.innerHTML = buildUpdateBox(info);
+        bindReleaseBtn();
+      }
+    }
   }
 
   async function openSettingsModal() {
@@ -3635,6 +3806,12 @@
     });
 
     $("btn-open-settings").addEventListener("click", openSettingsModal);
+    $("btn-open-about").addEventListener("click", openAboutModal);
+    $("app-version-badge").addEventListener("click", openAboutModal);
+    $("badge-update-avail").addEventListener("click", () => {
+      const url = state.updateInfo?.release_url || "https://github.com/tim-today/KuroMask/releases";
+      openExternalUrl(url);
+    });
     $("btn-chromium-status").addEventListener("click", openSettingsModal);
     $("btn-refresh").addEventListener("click", () => refreshData(false));
     $("btn-stop-all").addEventListener("click", stopAllProfiles);
@@ -3745,16 +3922,20 @@
   async function boot() {
     wireEvents();
     try {
-      const [h, presetsRes, listRes] = await Promise.all([
+      const [h, presetsRes, listRes, kernelsRes] = await Promise.all([
         api("/api/v1/health"),
         api("/api/v1/presets"),
         api("/api/v1/profiles"),
+        api("/api/v1/chromium/kernels").catch(() => ({ kernels: [] })),
       ]);
       state.health = h;
       state.locale = h.locale || "en-US";
       state.presets = presetsRes.presets || [];
+      state.kernels = kernelsRes.kernels || [];
       state.profiles = listRes.items || [];
       renderAll();
+      // 后台静默检查 GitHub 最新版本，若有新版本自动在左上角版本号旁提示升级
+      checkForAppUpdate(false);
     } catch (e) {
       toast("Failed to connect to KuroMask local API: " + e.message, true);
     }

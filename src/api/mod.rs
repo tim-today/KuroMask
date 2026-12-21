@@ -91,6 +91,7 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
         .route("/assets/app.js", get(handle_ui_js))
         .route("/assets/app_icon.png", get(handle_ui_icon))
         .route("/api/v1/health", get(handle_health))
+        .route("/api/v1/update/check", get(handle_check_update))
         .route(
             "/api/v1/settings",
             get(handle_get_settings).put(handle_update_settings),
@@ -1131,6 +1132,135 @@ async fn handle_dialog_export_cookies(
             .into_response(),
         Err(e) => err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
+}
+
+/// 比较语义化版本号（如 "v1.3.2" vs "1.3.1" 或 "1.10.0" vs "1.9.9"），若 latest > current 返回 true。
+pub fn is_newer_semver(latest: &str, current: &str) -> bool {
+    let parse = |s: &str| -> Vec<u64> {
+        let core = s
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .split(['-', '+'])
+            .next()
+            .unwrap_or("");
+        core.split('.')
+            .filter_map(|p| p.parse::<u64>().ok())
+            .collect()
+    };
+    let a = parse(latest);
+    let b = parse(current);
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let len = a.len().max(b.len());
+    for i in 0..len {
+        let va = *a.get(i).unwrap_or(&0);
+        let vb = *b.get(i).unwrap_or(&0);
+        if va != vb {
+            return va > vb;
+        }
+    }
+    false
+}
+
+#[derive(Clone, serde::Serialize)]
+struct UpdateCheckInfo {
+    current_version: String,
+    latest_version: String,
+    has_update: bool,
+    release_url: String,
+    release_name: String,
+    published_at: String,
+    repo_url: String,
+    checked: bool,
+}
+
+fn update_check_cache() -> &'static RwLock<Option<(std::time::Instant, UpdateCheckInfo)>> {
+    static CACHE: std::sync::OnceLock<RwLock<Option<(std::time::Instant, UpdateCheckInfo)>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+async fn handle_check_update(Query(q): Query<HashMap<String, String>>) -> impl IntoResponse {
+    const REPO_URL: &str = "https://github.com/tim-today/KuroMask";
+    const RELEASES_URL: &str = "https://github.com/tim-today/KuroMask/releases";
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let force = q
+        .get("refresh")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+
+    if !force {
+        if let Some((ts, cached)) = update_check_cache().read().unwrap().as_ref() {
+            if ts.elapsed() < std::time::Duration::from_secs(1800) {
+                return Json(cached.clone());
+            }
+        }
+    }
+
+    let mut info = UpdateCheckInfo {
+        current_version: current.clone(),
+        latest_version: current.clone(),
+        has_update: false,
+        release_url: RELEASES_URL.to_string(),
+        release_name: String::new(),
+        published_at: String::new(),
+        repo_url: REPO_URL.to_string(),
+        checked: false,
+    };
+
+    if let Ok(client) = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(4))
+        .timeout(std::time::Duration::from_secs(6))
+        .user_agent(format!("KuroMask/{}", current))
+        .build()
+    {
+        if let Ok(resp) = client
+            .get("https://api.github.com/repos/tim-today/KuroMask/releases/latest")
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<Value>().await {
+                    let tag = val
+                        .get("tag_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    let clean = tag.trim_start_matches(['v', 'V']).to_string();
+                    if !clean.is_empty() {
+                        info.latest_version = clean.clone();
+                        info.has_update = is_newer_semver(&clean, &current);
+                        info.release_url = val
+                            .get("html_url")
+                            .and_then(|v| v.as_str())
+                            .filter(|u| u.starts_with("https://github.com/"))
+                            .unwrap_or(RELEASES_URL)
+                            .to_string();
+                        info.release_name = val
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or(tag)
+                            .to_string();
+                        info.published_at = val
+                            .get("published_at")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .chars()
+                            .take(10)
+                            .collect();
+                        info.checked = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if info.checked {
+        *update_check_cache().write().unwrap() = Some((std::time::Instant::now(), info.clone()));
+    }
+    Json(info)
 }
 
 async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {

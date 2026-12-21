@@ -1453,4 +1453,9 @@ async fn batch_delete_api_removes_multiple_profiles() {
     let val: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(val["deleted_count"], 2);
     assert!(store.list(&ListFilter::default()).unwrap().is_empty());
+
+    assert!(kuromask::api::is_newer_semver("v1.3.2", "1.3.1"));
+    assert!(kuromask::api::is_newer_semver("1.10.0", "1.9.9"));
+    assert!(!kuromask::api::is_newer_semver("1.3.2", "1.3.2"));
+    assert!(!kuromask::api::is_newer_semver("1.2.9", "1.3.0"));
 }
