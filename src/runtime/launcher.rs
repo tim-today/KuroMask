@@ -116,9 +116,11 @@ pub fn build_launch_plan_for_engine(
     if is_fp_chromium {
         // C++ 内核级指纹隔离标志（零 JS 原型篡改、零 --load-extension）：
         // 1. seed 严格落在 1..=i32::MAX，确保 C++ base::StringToInt 与 StringToUint 100% 一致；
-        // 2. 不强行覆写过旧的 --fingerprint-platform-version（如 14.x 搭配 Chrome 152），
-        //    交给 C++ 内核按 seed 从同期真实系统版本池确定性派生，避免版本年代失配触发 PixelScan；
-        // 3. 使用 --fingerprint-brand=Chrome 且不篡改大版本号（零 Version Lie）。
+        // 2. macOS 下按 seed 从「真实在售 Apple Silicon 机型表 (GPU型号, 真实核心数)」成套派生
+        //    --fingerprint-gpu-model / --fingerprint-hardware-concurrency / --fingerprint-platform-version，
+        //    彻底杜绝 C++ 默认 seed%15 抽到 "8核 M3 Max / 8核 A18 Pro / macOS 27.0.0" 等矛盾组合触发 PixelScan Masking detected；
+        // 3. --fingerprint-device-memory 严格遵守 W3C Chrome 上限（<= 8 GB），避免返回 16/32 违反规范；
+        // 4. 使用 --fingerprint-brand=Chrome 且不篡改大版本号（零 Version Lie）。
         let seed_u32 = derive_u32_seed(&cfg.fingerprint_seed);
         args.push(format!("--fingerprint={}", seed_u32));
 
@@ -128,23 +130,48 @@ pub fn build_launch_plan_for_engine(
         }
         args.push("--fingerprint-brand=Chrome".to_string());
 
-        if cfg.hardware.hardware_concurrency > 0 {
-            args.push(format!(
-                "--fingerprint-hardware-concurrency={}",
-                cfg.hardware.hardware_concurrency
-            ));
-        }
-        if cfg.hardware.device_memory >= 1.0 {
-            // 对齐 fingerprint-chromium C++ 白名单 {2, 4, 8, 16, 32}
-            let raw = cfg.hardware.device_memory.round() as u32;
-            let mem = match raw {
-                0..=2 => 2,
-                3..=4 => 4,
-                5..=8 => 8,
-                9..=16 => 16,
-                _ => 32,
-            };
-            args.push(format!("--fingerprint-device-memory={}", mem));
+        if plat == "macos" {
+            // 真实 Apple Silicon 芯片与 CPU 核数强绑定表（均符合现实量产规格，零畸形搭配）
+            const REAL_MAC_PROFILES: &[(&str, u32)] = &[
+                ("M1", 8),
+                ("M2", 8),
+                ("M3", 8),
+                ("M4", 10),
+                ("M2 Pro", 10),
+                ("M3 Pro", 11),
+                ("M3 Pro", 12),
+                ("M4 Pro", 12),
+                ("M4 Pro", 14),
+            ];
+            // 排除未发布/极罕见的 27.0.0，仅使用与 Chromium 148~152 同期真实的 macOS 稳定版本
+            const REAL_MAC_VERSIONS: &[&str] = &[
+                "15.7.9", "15.8.0", "26.5.1", "26.5.2", "26.6.0", "26.6.1", "26.6.2",
+            ];
+            let (gpu_model, cores) =
+                REAL_MAC_PROFILES[(seed_u32 as usize) % REAL_MAC_PROFILES.len()];
+            let mac_ver =
+                REAL_MAC_VERSIONS[((seed_u32 as usize) / 7) % REAL_MAC_VERSIONS.len()];
+            args.push(format!("--fingerprint-gpu-model={}", gpu_model));
+            args.push(format!("--fingerprint-hardware-concurrency={}", cores));
+            args.push(format!("--fingerprint-platform-version={}", mac_ver));
+            // W3C Device Memory 规范在真实 Chrome 中最高上报 8 GB
+            args.push("--fingerprint-device-memory=8".to_string());
+        } else {
+            if cfg.hardware.hardware_concurrency > 0 {
+                args.push(format!(
+                    "--fingerprint-hardware-concurrency={}",
+                    cfg.hardware.hardware_concurrency
+                ));
+            }
+            if cfg.hardware.device_memory >= 1.0 {
+                let raw = cfg.hardware.device_memory.round() as u32;
+                let mem = match raw {
+                    0..=2 => 2,
+                    3..=4 => 4,
+                    _ => 8,
+                };
+                args.push(format!("--fingerprint-device-memory={}", mem));
+            }
         }
     } else if !native && engine_kind == BrowserEngineKind::StandardChromium {
         let ua = cfg.os_and_ua.user_agent.trim();

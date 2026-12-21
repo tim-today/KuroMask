@@ -2517,14 +2517,15 @@
 
   /* ==================== 6-TAB FULL FINGERPRINT EDITOR ==================== */
   async function openCreateProfileModal() {
-    const defPreset = state.presets[0]?.preset_id || "";
+    // 不写死 state.presets[0]，交由后端按当前宿主机 OS 自动匹配同系统真实预设并生成独立随机 Seed，
+    // 防止直接点创建时在 Windows/Linux 误选 macOS 预设或固定同一模板
     try {
       const res = await api("/api/v1/fingerprint/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: "preset_pool",
-          preset_id: defPreset,
+          preset_id: "",
           name: `Profile-${String(state.profiles.length + 1).padStart(2, "0")}`,
           group: "default",
         }),
