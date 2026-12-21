@@ -30,6 +30,9 @@ impl BrowserMode {
 pub struct ProfileConfig {
     #[serde(default)]
     pub browser_mode: BrowserMode,
+    /// 可选：绑定的 C++ 指纹内核版本（"" 跟随全局默认，"auto" 创建时按已安装版本自动轮换，或具体版本号如 "148.0.7778.215"）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kernel_version: String,
     pub schema_version: String,
     pub profile_id: String,
     pub name: String,

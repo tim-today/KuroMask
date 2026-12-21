@@ -32,12 +32,24 @@
 ## Features
 
 - **Isolated Multi-Profile Workspaces & Session Persistence**: Each profile runs in its own isolated `--user-data-dir` with an independent deterministic fingerprint seed, cookies, and storage. Automatically remembers open browser tabs on close and restores them seamlessly on next launch.
-- **Native C++ Fingerprint Kernel (`fingerprint-chromium`, Default) & One-Click Setup**: Built-in one-click installer (with real-time progress bar) for C++-patched **fingerprint-chromium** across macOS (`arm64` & `x64`), Windows (`x64`), and Linux (`x64`). Applies per-profile `--fingerprint=<seed>`, realistic hardware pairing, Canvas/WebGL/Audio/Font isolation, timezone, and locale natively at the C++/Blink layer — with **zero `--load-extension`**, **zero JS prototype hooks**, **zero automation flags**, and full **Google Sign-In / Pixelscan** compatibility. Also supports switching to **Official Google Chrome** (no fingerprint diff; isolates Cookie / Storage / IP only).
+- **Multi-Version C++ Fingerprint Kernel Library (`fingerprint-chromium`, Default)**: Built-in **Kernel Library** inside Settings lets you install and manage **multiple Chromium major versions side by side** (e.g., `152` / `150` / `148` / `144` / `142` / `139`, plus custom local builds) with a live download progress bar (percent, MB, speed, ETA, mirror source). Bind each profile to a specific real engine version — or enable **auto-rotation** across installed versions — so profiles naturally differ in **Chromium major version, BoringSSL TLS/JA4, HTTP/2 frames, V8/WebAPI features, GREASE, Canvas/WebGL/Audio, and real hardware pairing** with **zero `--load-extension`**, **zero JS hooks**, and **zero Version Lie**. Includes forward-only downgrade protection to keep Chromium profile databases intact. Also supports **Official Google Chrome** (no fingerprint diff; isolates Cookie / Storage / IP only).
 - **Zero-MITM Proxy Bridge & Live Test**: Built-in local loopback proxy bridge supports authenticated **HTTPS (TLS) / HTTP / SOCKS5** and **SSH tunnels** with remote DNS and a one-click inline **Test** button — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints without MITM.
 - **Native SSH Tunnel & One-Click Remote Proxy Wizard**: Pure-Rust SSH2 tunnel (password / PAM / OpenSSH & PEM keys, zero external `ssh` binary) plus a built-in **3-step SSH Remote Proxy Wizard** that detects existing proxies on the server for one-click reuse (preventing duplicates), scans verified free TCP ports, deploys **HTTPS (`http+tls`) or SOCKS5** proxies via GOST v3 (with `systemd` and Python fallback for SOCKS5 only), and supports one-click uninstall with firewall cleanup.
 - **Exit IP, Timezone & Locale Alignment**: One-click exit IP preflight automatically aligns timezone, geolocation, and WebRTC IP; synchronizes browser UI and web language (`en-US`, `ja-JP`, `zh-CN`, etc.) across platforms.
 - **Batch Operations & Cross-Machine Portability**: Multi-select profiles for one-click **batch proxy configuration** and **multi-profile bundle ZIP export/import** (migrating full configs, cookies, login states, and saved tab sessions to another machine). Also supports Cookie-Editor JSON / Netscape `cookies.txt`, built-in translation extension, and optional local-only automation (`Patchright` / `nodriver` / `Zendriver`, disabled by default).
 - **Clean Collapsible Multi-Language Desktop App**: Native desktop app for macOS, Windows, and Linux with collapsible icon rail & on-demand fingerprint inspector, plus live UI switching between **English**, **简体中文**, and **日本語**.
+
+---
+
+## Multi-Version C++ Fingerprint Kernel Library
+
+Avoid single-version homogeneity without triggering Version Lies by running multiple real C++-patched Chromium engines side by side:
+
+| Capability | How It Works | Why It Matters |
+| :--- | :--- | :--- |
+| **Per-Platform Prebuilt Library** | One-click install with live progress bar (speed, MB, ETA, China mirror fallback) for multiple `fingerprint-chromium` major versions (`150` / `148` / `144` / `142` / `139` on Windows & Linux; `148` / `142` / `139` / `136` on macOS ARM64; `152` on macOS Intel) + custom local build registration | Genuine cross-major differentiation across TLS/JA4, HTTP/2, V8 features, and Client Hints with zero Version Lie |
+| **Per-Profile Binding & Auto-Rotation** | Bind each profile to a specific installed kernel version or select **Auto-Rotate** on creation to balance profiles evenly across installed engines | Prevents all accounts from sharing one identical Chromium major build |
+| **Realistic Hardware Pairing & Downgrade Guard** | Automatically pairs Apple Silicon GPU models with authentic core counts & stable OS versions; blocks downgrading an existing profile's Chromium major version | Eliminates PixelScan `Masking detected` mismatches and protects profile Cookie/WebData SQLite databases |
 
 ---
 

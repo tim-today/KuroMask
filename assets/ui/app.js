@@ -152,6 +152,21 @@
       inherit_mode: "Default: C++ Fingerprint Kernel (Global Setting · Anti-Association)",
       system_mode: "Official Google Chrome (No Fingerprint Diff · Cookie / Storage / IP Only)",
       native_hint: "Fixed at creation. Default uses the C++ Fingerprint Kernel for true multi-profile anti-association. Official Chrome isolates Cookie / Storage / IP only with no fingerprint difference.",
+      kernel_lib_title: "Multi-Version C++ Fingerprint Kernel Library",
+      kernel_lib_desc: "Install multiple Chromium major versions and bind different profiles to different real engines for cross-version anti-association (zero Version Lie).",
+      kernel_lib_intel_note: "macOS Intel x64 currently has v152 prebuilt; register local custom builds below to add more versions.",
+      kernel_status_active: "Global Default",
+      kernel_status_installed: "Installed",
+      kernel_status_not_installed: "Not Installed",
+      kernel_btn_install: "Install",
+      kernel_btn_activate: "Set Default",
+      kernel_btn_uninstall: "Remove",
+      kernel_custom_title: "Register Custom Local C++ Kernel",
+      kernel_custom_add: "Add Version",
+      profile_kernel_label: "C++ Fingerprint Kernel Version (Multi-Version Anti-Association)",
+      profile_kernel_global: "Follow Global Default Kernel",
+      profile_kernel_auto: "Auto-Rotate Across Installed Versions (Recommended for Multi-Profile)",
+      profile_kernel_hint: "Bind each profile to a distinct real Chromium major version (zero Version Lie). Existing profiles allow upgrades only (no downgrade).",
       at_launch: "At launch",
       last_check: "Last check",
       legacy_path: "Legacy data path",
@@ -307,6 +322,21 @@
       inherit_mode: "默认：C++ 指纹内核（跟随全局设置 · 多环境防关联）",
       system_mode: "官方 Google Chrome（无指纹差异 · 仅隔离 Cookie / 存储 / IP）",
       native_hint: "创建后固定。默认首选 C++ 指纹内核实现多环境独立防关联；官方 Chrome 无指纹差异，仅隔离 Cookie / 本地存储 / 代理 IP。",
+      kernel_lib_title: "多版本 C++ 指纹内核版本库",
+      kernel_lib_desc: "支持同时安装多个真实 Chromium 大版本内核，并在不同环境中分别绑定，从内核/TLS/JS 层彻底实现跨大版本真防关联（零 Version Lie）。",
+      kernel_lib_intel_note: "提示：macOS Intel x64 目前官方预编译提供 v152，可通过下方「添加自定义本地内核」自由扩展更多大版本。",
+      kernel_status_active: "全局默认",
+      kernel_status_installed: "已安装",
+      kernel_status_not_installed: "未安装",
+      kernel_btn_install: "下载安装",
+      kernel_btn_activate: "设为默认",
+      kernel_btn_uninstall: "卸载",
+      kernel_custom_title: "添加自定义本地 C++ 内核版本",
+      kernel_custom_add: "登记版本",
+      profile_kernel_label: "C++ 指纹内核版本（多版本跨大版本防关联）",
+      profile_kernel_global: "跟随全局默认内核",
+      profile_kernel_auto: "自动轮换已安装版本（多环境跨大版本差异化推荐）",
+      profile_kernel_hint: "为不同环境绑定不同真实 Chromium 大版本，彻底消除版本同质化且零 Version Lie；已有数据环境仅允许升级不允许降级。",
       at_launch: "启动时",
       last_check: "上次检测",
       legacy_path: "历史数据目录",
@@ -462,6 +492,21 @@
       inherit_mode: "デフォルト：C++ 指紋カーネル（全体設定・マルチ指紋分離）",
       system_mode: "公式 Google Chrome（指紋差なし・Cookie / ストレージ / IP 隔離のみ）",
       native_hint: "作成後は変更できません。デフォルトは C++ 指紋カーネルによる指紋分離を使用します。公式 Chrome は指紋差がなく Cookie / ストレージ / IP のみ隔離します。",
+      kernel_lib_title: "マルチバージョン C++ 指紋カーネルライブラリ",
+      kernel_lib_desc: "複数の実 Chromium メジャーバージョンを共存導入し、環境ごとに異なる実エンジンを割り当てることで Version Lie ゼロの強力な分離を実現します。",
+      kernel_lib_intel_note: "macOS Intel x64 の公式プリビルドは現在 v152 のみです。下からローカルビルドを追加登録できます。",
+      kernel_status_active: "デフォルト",
+      kernel_status_installed: "導入済",
+      kernel_status_not_installed: "未導入",
+      kernel_btn_install: "導入",
+      kernel_btn_activate: "既定にする",
+      kernel_btn_uninstall: "削除",
+      kernel_custom_title: "カスタムローカル C++ カーネルを登録",
+      kernel_custom_add: "登録",
+      profile_kernel_label: "C++ 指紋カーネルバージョン（マルチバージョン分離）",
+      profile_kernel_global: "全体デフォルトに従う",
+      profile_kernel_auto: "導入済みバージョンを自動ローテーション（推奨）",
+      profile_kernel_hint: "環境ごとに異なる実 Chromium メジャーバージョンを割り当てます。既存データのある環境はダウングレード不可です。",
       at_launch: "起動時",
       last_check: "前回の確認",
       legacy_path: "旧データの場所",
@@ -474,6 +519,7 @@
     health: null,
     settings: null,
     presets: [],
+    kernels: [],
     profiles: [], // [{ profile, status }]
     selectedId: null,
     sidebarOpen: false,
@@ -817,7 +863,15 @@
           <div class="meta-col">
             <span class="meta-label">${esc(t("card_env"))}</span>
             <span class="meta-primary">${esc(osTitle)}</span>
-            <span class="meta-mono text-info">Chrome ${esc(chromeMajor)} · ${esc(t("commonness"))} ${commonPct}%</span>
+            <span class="meta-mono text-info">${
+              p.browser_mode === "system_chrome"
+                ? "Official Chrome (Cookie/IP Only)"
+                : p.kernel_version
+                ? `C++ Kernel v${esc(p.kernel_version.split(".")[0])} (${esc(p.kernel_version)})`
+                : state.health?.active_kernel_version
+                ? `C++ Kernel v${esc(state.health.active_kernel_version.split(".")[0])} · ${esc(t("commonness"))} ${commonPct}%`
+                : `Chrome ${esc(chromeMajor)} · ${esc(t("commonness"))} ${commonPct}%`
+            }</span>
           </div>
           <div class="meta-col">
             <span class="meta-label">${esc(t("card_net"))}</span>
@@ -992,8 +1046,13 @@
 
   async function refreshData(silent) {
     try {
-      const [h, list] = await Promise.all([api("/api/v1/health"), api("/api/v1/profiles")]);
+      const [h, list, kRes] = await Promise.all([
+        api("/api/v1/health"),
+        api("/api/v1/profiles"),
+        api("/api/v1/chromium/kernels").catch(() => ({ kernels: [] })),
+      ]);
       state.health = h;
+      state.kernels = kRes.kernels || [];
       if (h.locale && !silent && state.locale !== h.locale) {
         state.locale = h.locale;
       }
@@ -1962,12 +2021,12 @@
       ${
         cfg.chromium_is_fp_chromium
           ? `<div class="issue-card" style="border-color:rgba(52,211,153,0.5);background:rgba(16,185,129,0.12);">
-               <div class="issue-head text-success">✓ C++ Fingerprint Kernel Active (v${esc(cfg.recommended_fp_chromium_version || "")})</div>
+               <div class="issue-head text-success">✓ C++ Fingerprint Kernel Active (v${esc(cfg.active_kernel_version || cfg.recommended_fp_chromium_version || "")} · ${Number(cfg.installed_fp_kernels_count || 0)} installed)</div>
                <div style="font-size:12px;color:var(--on-surface);line-height:1.5;">${esc(t("fp_cpp_active_desc"))}</div>
              </div>`
           : cfg.chromium_is_branded_chrome
           ? `<div class="issue-card" style="border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.10);">
-               <div class="issue-head text-info">ℹ Native Official Google Chrome Mode</div>
+               <div class="issue-head text-info">ℹ Official Google Chrome Mode (No Fingerprint Diff · Cookie/Storage/IP Only)</div>
                <div style="font-size:12px;color:var(--on-surface);line-height:1.5;">${esc(t("branded_chrome_warn"))}</div>
              </div>`
           : ""
@@ -1980,33 +2039,55 @@
           <button type="button" class="btn btn-secondary" id="set-browse">${esc(t("btn_browse"))}</button>
           <button type="button" class="btn btn-surface" id="set-detect">${esc(t("btn_auto_detect"))}</button>
         </div>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
-          <button type="button" class="btn btn-primary" id="set-install-fp" style="width:100%;height:auto;min-height:38px;padding:8px 12px;white-space:normal;line-height:1.35;">
-            <span id="txt-install-fp">${esc(t("btn_install_fp_chromium"))} (v${esc(cfg.recommended_fp_chromium_version || "")})</span>
-          </button>
+
+        <div class="kernel-lib-box">
+          <div class="kernel-lib-head">
+            <span>${esc(t("kernel_lib_title"))}</span>
+            <span class="pill pill-sm pill-info" id="kernel-installed-badge">${Number(cfg.installed_fp_kernels_count || 0)} ${esc(t("kernel_status_installed"))}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--on-surface-variant);line-height:1.45;">${esc(t("kernel_lib_desc"))}</div>
           ${
-            cfg.system_branded_chrome
-              ? `<button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">${esc(t("btn_use_native_chrome"))}</button>`
+            cfg.os === "macos" && cfg.arch === "amd64"
+              ? `<div style="font-size:11px;color:var(--warning);line-height:1.4;">ℹ ${esc(t("kernel_lib_intel_note"))}</div>`
               : ""
           }
+          <div id="kernel-lib-list" class="kernel-lib-list"></div>
+
+          <div id="dl-progress-card" class="dl-progress-card hidden">
+            <div class="dl-progress-head">
+              <span id="dl-progress-title" class="dl-progress-title"></span>
+              <span id="dl-progress-pct" class="dl-progress-pct">0%</span>
+            </div>
+            <div class="dl-progress-track">
+              <div id="dl-progress-fill" class="dl-progress-fill"></div>
+            </div>
+            <div class="dl-progress-meta">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span id="dl-progress-bytes">0 MB</span>
+                <span id="dl-progress-source" class="dl-progress-source hidden"></span>
+              </div>
+              <div id="dl-progress-speed"></div>
+            </div>
+          </div>
+
+          <div class="kernel-custom-bar">
+            <div style="font-size:11.5px;font-weight:600;color:var(--on-surface-variant);">${esc(t("kernel_custom_title"))}</div>
+            <div class="kernel-custom-inputs">
+              <input type="text" class="form-input" id="k-custom-ver" placeholder="e.g. 148.0.7778.215" style="width:145px;flex:none;" />
+              <input type="text" class="form-input" id="k-custom-path" placeholder="/path/to/Chromium" style="flex:1;min-width:140px;" />
+              <button type="button" class="btn btn-sm btn-secondary" id="k-custom-browse">${esc(t("btn_browse"))}</button>
+              <button type="button" class="btn btn-sm btn-primary" id="k-custom-add">${esc(t("kernel_custom_add"))}</button>
+            </div>
+          </div>
         </div>
 
-        <div id="dl-progress-card" class="dl-progress-card hidden">
-          <div class="dl-progress-head">
-            <span id="dl-progress-title" class="dl-progress-title"></span>
-            <span id="dl-progress-pct" class="dl-progress-pct">0%</span>
-          </div>
-          <div class="dl-progress-track">
-            <div id="dl-progress-fill" class="dl-progress-fill"></div>
-          </div>
-          <div class="dl-progress-meta">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span id="dl-progress-bytes">0 MB</span>
-              <span id="dl-progress-source" class="dl-progress-source hidden"></span>
-            </div>
-            <div id="dl-progress-speed"></div>
-          </div>
-        </div>
+        ${
+          cfg.system_branded_chrome
+            ? `<div style="margin-top:8px;">
+                 <button type="button" class="btn btn-secondary" id="set-use-native-chrome" style="width:100%;height:auto;min-height:36px;padding:8px 12px;white-space:normal;line-height:1.35;">${esc(t("btn_use_native_chrome"))}</button>
+               </div>`
+            : ""
+        }
       </div>
 
       <div class="info-box">
@@ -2080,8 +2161,9 @@
     };
 
     const setInstallButtonsDisabled = (disabled) => {
-      const fpBtn = $("set-install-fp");
-      if (fpBtn) fpBtn.disabled = disabled;
+      document.querySelectorAll("#kernel-lib-list button").forEach((b) => {
+        b.disabled = disabled;
+      });
     };
 
     const renderDownloadProgress = (p) => {
@@ -2186,43 +2268,115 @@
       dlPollTimer = setInterval(tick, 300);
     };
 
-    // 若关闭弹窗前已有后台下载正在进行，重开设置弹窗时自动恢复显示实时进度条
-    api("/api/v1/chromium/install-progress")
-      .then((p) => {
-        if (p && p.active && $("dl-progress-card")) {
-          setInstallButtonsDisabled(true);
-          renderDownloadProgress(p);
-          startProgressPoll(async (doneP) => {
-            setInstallButtonsDisabled(false);
-            if (doneP.stage === "done" && doneP.result_path && $("set-chromium")) {
-              $("set-chromium").value = doneP.result_path;
-              if (doneP.kind === "fingerprint_chromium") {
-                cfg.fp_chromium_installed = true;
-                cfg.fp_chromium_path = doneP.result_path;
-              } else if (doneP.kind === "cft") {
-                cfg.cft_installed = true;
-                cfg.cft_path = doneP.result_path;
-              }
-              await refreshData(true);
-            }
-          });
-        }
-      })
-      .catch(() => {});
+    let kernelsData = Array.isArray(cfg.fp_kernels) ? cfg.fp_kernels : [];
+    let activeKernelPath = cfg.chromium_path || cfg.detected_chromium || "";
 
-    $("set-install-fp").addEventListener("click", async () => {
-      if (cfg.fp_chromium_installed && cfg.fp_chromium_path) {
-        $("set-chromium").value = cfg.fp_chromium_path;
-        toast("Switched to installed C++ Fingerprint Kernel (click Save to apply)", false);
+    const renderKernelLibrary = () => {
+      const box = $("kernel-lib-list");
+      const badge = $("kernel-installed-badge");
+      if (!box) return;
+      const installedCnt = kernelsData.filter((k) => k.installed).length;
+      if (badge) badge.textContent = `${installedCnt} ${t("kernel_status_installed")}`;
+      if (!kernelsData.length) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--on-surface-variant);">No prebuilt kernels listed for this platform.</div>`;
         return;
       }
-      const lbl = $("txt-install-fp");
+      box.innerHTML = kernelsData
+        .map((k) => {
+          const isActive = k.installed && k.executable_path && k.executable_path === activeKernelPath;
+          const statusPill = isActive
+            ? `<span class="pill pill-sm pill-success">${esc(t("kernel_status_active"))}</span>`
+            : k.installed
+            ? `<span class="pill pill-sm pill-info">${esc(t("kernel_status_installed"))}</span>`
+            : `<span class="pill pill-sm pill-neutral">${esc(t("kernel_status_not_installed"))}</span>`;
+          const recPill = k.recommended ? `<span class="pill pill-sm pill-secondary">Recommended</span>` : "";
+          const customPill = k.custom ? `<span class="pill pill-sm pill-warning">Custom</span>` : "";
+          const actions = k.installed
+            ? `
+                ${
+                  isActive
+                    ? ""
+                    : `<button type="button" class="btn btn-sm btn-secondary" data-k-act="activate" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_activate"))}</button>`
+                }
+                <button type="button" class="btn btn-sm btn-danger" data-k-act="uninstall" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_uninstall"))}</button>
+              `
+            : `<button type="button" class="btn btn-sm btn-primary" data-k-act="install" data-k-ver="${esc(k.version)}">${esc(t("kernel_btn_install"))}</button>`;
+          return `
+            <div class="kernel-row ${isActive ? "is-active" : ""}">
+              <div class="kernel-row-main">
+                <div class="kernel-row-title">
+                  <span>Chrome ${esc(String(k.major || ""))}</span>
+                  <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--on-surface-variant);">v${esc(k.version)}</span>
+                  ${recPill}${customPill}${statusPill}
+                </div>
+                <div class="kernel-row-sub">${esc(k.installed ? k.executable_path : k.label)}</div>
+              </div>
+              <div class="kernel-row-actions">${actions}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      box.querySelectorAll("[data-k-act]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const act = btn.getAttribute("data-k-act");
+          const ver = btn.getAttribute("data-k-ver");
+          if (act === "install") {
+            await installKernelVersion(ver);
+          } else if (act === "activate") {
+            try {
+              const r = await api("/api/v1/chromium/kernels/activate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ version: ver }),
+              });
+              if (r.path) {
+                activeKernelPath = r.path;
+                if ($("set-chromium")) $("set-chromium").value = r.path;
+              }
+              toast(`Default kernel switched to v${ver}`, false);
+              await reloadKernelLibrary();
+              await refreshData(true);
+            } catch (e) {
+              toast(e.message, true);
+            }
+          } else if (act === "uninstall") {
+            try {
+              await api("/api/v1/chromium/kernels/uninstall", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ version: ver }),
+              });
+              toast(`Removed kernel v${ver}`, false);
+              await reloadKernelLibrary();
+              await refreshData(true);
+            } catch (e) {
+              toast(e.message, true);
+            }
+          }
+        });
+      });
+    };
+
+    const reloadKernelLibrary = async () => {
+      try {
+        const res = await api("/api/v1/chromium/kernels");
+        kernelsData = res.kernels || [];
+        state.kernels = kernelsData;
+        activeKernelPath = res.active_path || activeKernelPath;
+        if ($("set-chromium") && res.active_path) {
+          $("set-chromium").value = res.active_path;
+        }
+        renderKernelLibrary();
+      } catch (_) {}
+    };
+
+    const installKernelVersion = async (ver) => {
       setInstallButtonsDisabled(true);
-      lbl.textContent = `${t("dl_stage_downloading")} (v${cfg.recommended_fp_chromium_version || ""})...`;
       renderDownloadProgress({
         active: true,
         kind: "fingerprint_chromium",
-        version: cfg.recommended_fp_chromium_version || "",
+        version: ver || "",
         stage: "connecting",
         source: "",
         downloaded_bytes: 0,
@@ -2231,23 +2385,29 @@
       });
       startProgressPoll();
       try {
-        const r = await api("/api/v1/chromium/install-fp", { method: "POST" });
+        const r = await api("/api/v1/chromium/install-fp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version: ver || "" }),
+        });
         stopProgressPoll();
         if (r.path) {
-          cfg.fp_chromium_installed = true;
-          cfg.fp_chromium_path = r.path;
-          if ($("set-chromium")) $("set-chromium").value = r.path;
+          if (r.activated) {
+            activeKernelPath = r.path;
+            if ($("set-chromium")) $("set-chromium").value = r.path;
+          }
           renderDownloadProgress({
             active: false,
             kind: "fingerprint_chromium",
-            version: r.version || cfg.recommended_fp_chromium_version || "",
+            version: r.version || ver || "",
             stage: "done",
             source: "",
             downloaded_bytes: 0,
             total_bytes: 0,
             percent: 100,
           });
-          toast(`C++ Fingerprint Kernel ${r.version} installed & activated!`, false);
+          toast(`C++ Fingerprint Kernel v${r.version} installed!`, false);
+          await reloadKernelLibrary();
           await refreshData(true);
         }
       } catch (e) {
@@ -2255,14 +2415,64 @@
         renderDownloadProgress({
           active: false,
           kind: "fingerprint_chromium",
-          version: cfg.recommended_fp_chromium_version || "",
+          version: ver || "",
           stage: "error",
           message: e.message,
         });
         toast(e.message, true);
       } finally {
         setInstallButtonsDisabled(false);
-        if (lbl) lbl.textContent = `${t("btn_install_fp_chromium")} (v${cfg.recommended_fp_chromium_version || ""})`;
+      }
+    };
+
+    renderKernelLibrary();
+
+    // 若关闭弹窗前已有后台下载正在进行，重开设置弹窗时自动恢复显示实时进度条
+    api("/api/v1/chromium/install-progress")
+      .then((p) => {
+        if (p && p.active && $("dl-progress-card")) {
+          setInstallButtonsDisabled(true);
+          renderDownloadProgress(p);
+          startProgressPoll(async (doneP) => {
+            setInstallButtonsDisabled(false);
+            if (doneP.stage === "done") {
+              await reloadKernelLibrary();
+              await refreshData(true);
+            }
+          });
+        }
+      })
+      .catch(() => {});
+
+    $("k-custom-browse").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/v1/dialog/pick-chromium", { method: "POST" });
+        if (!r.cancelled && r.path) $("k-custom-path").value = r.path;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    });
+
+    $("k-custom-add").addEventListener("click", async () => {
+      const ver = $("k-custom-ver").value.trim();
+      const path = $("k-custom-path").value.trim();
+      if (!ver || !path) {
+        toast("Please enter kernel version and executable path", true);
+        return;
+      }
+      try {
+        await api("/api/v1/chromium/kernels/register-custom", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version: ver, path }),
+        });
+        $("k-custom-ver").value = "";
+        $("k-custom-path").value = "";
+        toast(`Registered custom C++ kernel v${ver}`, false);
+        await reloadKernelLibrary();
+        await refreshData(true);
+      } catch (e) {
+        toast(e.message, true);
       }
     });
 
@@ -2270,6 +2480,8 @@
     if (useNativeBtn && cfg.system_branded_chrome) {
       useNativeBtn.addEventListener("click", () => {
         $("set-chromium").value = cfg.system_branded_chrome;
+        activeKernelPath = cfg.system_branded_chrome;
+        renderKernelLibrary();
         toast("Switched to Official Google Chrome — No Fingerprint Diff, Cookie/Storage/IP Only (click Save to apply)", false);
       });
     }
@@ -2508,6 +2720,7 @@
 
     if (ed.tab === "general") {
       p.browser_mode = val("ed-browser-mode") ?? p.browser_mode ?? "inherit";
+      p.kernel_version = p.browser_mode === "system_chrome" ? "" : (val("ed-kernel-version") ?? p.kernel_version ?? "");
       p.name = val("ed-name") ?? p.name;
       p.group = val("ed-group") ?? p.group;
       p.tags = csv("ed-tags");
@@ -2679,6 +2892,32 @@
             </select>
             <small>${esc(t("native_hint"))}</small>
           </div>
+          ${(() => {
+            const installedKernels = (state.kernels || []).filter((k) => k.installed);
+            const curKv = p.kernel_version || "";
+            const isSysChrome = p.browser_mode === "system_chrome";
+            const hasCurInInstalled = !curKv || curKv === "auto" || installedKernels.some((k) => k.version === curKv);
+            const kvOpts = [
+              `<option value="" ${curKv === "" ? "selected" : ""}>${esc(t("profile_kernel_global"))}${state.health?.active_kernel_version ? ` (v${esc(state.health.active_kernel_version)})` : ""}</option>`,
+              ...(ed.isCreate && installedKernels.length >= 2
+                ? [`<option value="auto" ${curKv === "auto" ? "selected" : ""}>${esc(t("profile_kernel_auto"))}</option>`]
+                : []),
+              ...installedKernels.map(
+                (k) =>
+                  `<option value="${esc(k.version)}" ${curKv === k.version ? "selected" : ""}>Chrome ${esc(String(k.major || ""))} (v${esc(k.version)})${k.custom ? " · Custom" : ""}</option>`
+              ),
+              ...(!hasCurInInstalled
+                ? [`<option value="${esc(curKv)}" selected>v${esc(curKv)} (${esc(t("kernel_status_not_installed"))})</option>`]
+                : []),
+            ].join("");
+            return `
+              <div class="form-field" style="grid-column:1/-1">
+                <label class="form-label" for="ed-kernel-version">${esc(t("profile_kernel_label"))}</label>
+                <select class="form-select" id="ed-kernel-version" ${isSysChrome ? "disabled" : ""}>${kvOpts}</select>
+                <small>${esc(t("profile_kernel_hint"))}</small>
+              </div>
+            `;
+          })()}
           <div class="form-field"><label class="form-label">Deterministic Seed</label><input class="form-input" id="ed-seed" value="${esc(p.fingerprint_seed)}" style="font-family:var(--font-mono);" /></div>
           <div class="form-field">
             <label class="form-label">Farbling Scope</label>
@@ -3017,6 +3256,17 @@
       }
     }
 
+    const bModeSel = $("ed-browser-mode");
+    if (bModeSel) {
+      bModeSel.addEventListener("change", (e) => {
+        const kvSel = $("ed-kernel-version");
+        if (kvSel) {
+          kvSel.disabled = e.target.value === "system_chrome";
+          if (kvSel.disabled) kvSel.value = "";
+        }
+      });
+    }
+
     $("ed-provider").addEventListener("change", (e) => {
       syncCurrentEditorTabToProfile();
       ed.provider = e.target.value;
@@ -3084,6 +3334,7 @@
       const prev = ed.profile;
       const gen = res.profile;
       gen.browser_mode = prev.browser_mode || "inherit";
+      gen.kernel_version = prev.kernel_version || "";
       if (!ed.isCreate) {
         gen.profile_id = prev.profile_id;
         gen.storage = prev.storage;

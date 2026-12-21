@@ -260,6 +260,7 @@ async fn test_launcher_purity_and_automation_guard() {
                 proxy_bridge_addr: String::new(),
                 launch_proxy: String::new(),
                 launch_engine: String::new(),
+                launch_kernel_version: String::new(),
                 launch_storage: String::new(),
                 automation_mode: false,
                 automation_engine: String::new(),
@@ -1301,4 +1302,82 @@ fn missing_native_browser_does_not_use_global_binary() {
     if let Ok(p) = mgr.resolve_profile_browser(kuromask::config::BrowserMode::SystemChrome) {
         assert_ne!(p, std::env::current_exe().unwrap());
     }
+}
+
+#[tokio::test]
+async fn multi_version_fp_kernel_library_binding_rotation_and_downgrade_guard() {
+    use kuromask::runtime::chromium_dl::{
+        classify_browser_engine_with_data_dir, fp_chromium_catalog, list_fp_kernels,
+        register_custom_fp_kernel, resolve_fp_kernel_by_version, uninstall_fp_chromium_version,
+        BrowserEngineKind,
+    };
+
+    assert!(!fp_chromium_catalog().is_empty());
+
+    let tmp = tempdir().unwrap();
+    let data = tmp.path().to_owned();
+    let k148 = tmp.path().join("fake_chromium_148");
+    let k152 = tmp.path().join("fake_chromium_152");
+    std::fs::write(&k148, b"bin148").unwrap();
+    std::fs::write(&k152, b"bin152").unwrap();
+
+    // 1. Register two custom C++ kernel versions
+    register_custom_fp_kernel(&data, "148.0.7778.215", &k148).unwrap();
+    register_custom_fp_kernel(&data, "152.0.7977.82", &k152).unwrap();
+
+    let list = list_fp_kernels(&data);
+    assert!(list.iter().any(|k| k.installed && k.version == "148.0.7778.215"));
+    assert!(list.iter().any(|k| k.installed && k.version == "152.0.7977.82"));
+    assert_eq!(resolve_fp_kernel_by_version(&data, "148"), Some(k148.clone()));
+    assert_eq!(resolve_fp_kernel_by_version(&data, "152.0.7977.82"), Some(k152.clone()));
+    assert_eq!(
+        classify_browser_engine_with_data_dir(&data, &k148),
+        BrowserEngineKind::FingerprintChromium
+    );
+
+    // 2. Per-profile resolution binds to the exact chosen kernel version
+    let store = Store::new(data.clone()).unwrap();
+    let mut app = AppConfig::default_with_dir(data.clone());
+    app.chromium_path = k152.display().to_string();
+    let mgr = RuntimeManager::new(
+        Arc::new(RwLock::new(app)),
+        Arc::from(new_adapter()),
+        Arc::new(Store::new(data.clone()).unwrap()),
+        Arc::new(ExtensionManager::new(data.clone()).unwrap()),
+    );
+    let mut cfg = Registry::new(None, None)
+        .unwrap()
+        .generate(
+            "preset_pool",
+            &GenerateOptions {
+                name: "KernelBound".into(),
+                preset_id: "macos14_m2_chrome131_1440x900".into(),
+                host_os: "macos".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    cfg.kernel_version = "148.0.7778.215".into();
+    let saved = store.create(&cfg).unwrap();
+    let (bin, kind, ver) = mgr.resolve_profile_browser_for_config(&saved).unwrap();
+    assert_eq!(bin, k148);
+    assert_eq!(kind, BrowserEngineKind::FingerprintChromium);
+    assert_eq!(ver, "148.0.7778.215");
+
+    // 3. Upgrade 148 -> 152 succeeds; downgrade 152 -> 148 on existing profile DB is blocked
+    let ud = store.resolve_user_data_dir(&saved).unwrap();
+    std::fs::create_dir_all(ud.join("Default")).unwrap();
+    let mut up = saved.clone();
+    up.kernel_version = "152.0.7977.82".into();
+    let upgraded = store.update(&up).unwrap();
+    assert_eq!(upgraded.kernel_version, "152.0.7977.82");
+
+    let mut down = upgraded.clone();
+    down.kernel_version = "148.0.7778.215".into();
+    assert!(store.update(&down).is_err());
+
+    // 4. Uninstall removes the custom registration cleanly
+    uninstall_fp_chromium_version(&data, "148.0.7778.215").unwrap();
+    assert!(resolve_fp_kernel_by_version(&data, "148.0.7778.215").is_none());
 }

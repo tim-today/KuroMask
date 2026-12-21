@@ -152,6 +152,30 @@ impl Store {
         if next.browser_mode != existing.browser_mode {
             return Err(StoreError::Other(anyhow!("Browser mode is fixed at creation. Create a new profile to use another mode.")));
         }
+        next.kernel_version = next.kernel_version.trim().to_string();
+        // 防降级保护：若环境已存在浏览数据（user_data/Default），禁止把绑定的内核大版本降级，避免高版本 Cookie/WebData 数据库损坏
+        if !existing.kernel_version.is_empty()
+            && !next.kernel_version.is_empty()
+            && next.kernel_version != existing.kernel_version
+        {
+            let existing_ud = self
+                .resolve_user_data_dir(&existing)
+                .map_err(StoreError::Other)?;
+            if existing_ud.join("Default").is_dir() {
+                if let (Some(old_maj), Some(new_maj)) = (
+                    crate::runtime::chromium_dl::parse_major_version(&existing.kernel_version),
+                    crate::runtime::chromium_dl::parse_major_version(&next.kernel_version),
+                ) {
+                    if new_maj < old_maj {
+                        return Err(StoreError::Other(anyhow!(
+                            "Cannot downgrade kernel from Chrome {} to Chrome {} on an existing profile (Chromium profile DB is forward-only). Create a new profile instead.",
+                            old_maj,
+                            new_maj
+                        )));
+                    }
+                }
+            }
+        }
         // Editing or regenerating a profile must never switch its cookie store.
         next.storage.user_data_dir_rel = existing.storage.user_data_dir_rel;
         if next.created_at.is_empty() {

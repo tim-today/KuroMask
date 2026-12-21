@@ -182,6 +182,7 @@ fn build_profile_from_payload(
 
     let mut cfg = ProfileConfig {
         browser_mode: Default::default(),
+        kernel_version: String::new(),
         schema_version: CURRENT_SCHEMA_VERSION.to_string(),
         profile_id: profile_id.clone(),
         name,

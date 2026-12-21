@@ -43,6 +43,8 @@ pub struct SessionStatus {
     pub launch_storage: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub launch_engine: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub launch_kernel_version: String,
     pub automation_mode: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub automation_engine: String,
@@ -126,6 +128,38 @@ impl RuntimeManager {
         }
     }
 
+    /// 按 Profile 的 `browser_mode` 与 `kernel_version` 解析最终可执行文件、内核分类及生效版本号。
+    pub fn resolve_profile_browser_for_config(
+        &self,
+        cfg: &crate::config::ProfileConfig,
+    ) -> Result<(PathBuf, chromium_dl::BrowserEngineKind, String)> {
+        let data_dir = self.app_cfg.read().unwrap().data_dir.clone();
+        if cfg.browser_mode == BrowserMode::SystemChrome {
+            let bin = self.resolve_profile_browser(BrowserMode::SystemChrome)?;
+            return Ok((bin, chromium_dl::BrowserEngineKind::BrandedGoogleChrome, String::new()));
+        }
+        let kv = cfg.kernel_version.trim();
+        if !kv.is_empty() && !kv.eq_ignore_ascii_case("auto") {
+            let bin = chromium_dl::resolve_fp_kernel_by_version(&data_dir, kv).ok_or_else(|| {
+                anyhow!(
+                    "Bound C++ Fingerprint Kernel v{} is not installed. Download or register it in Settings -> Kernel Library.",
+                    kv
+                )
+            })?;
+            let exact_ver = chromium_dl::detect_kernel_version_for_path(&data_dir, &bin)
+                .unwrap_or_else(|| kv.to_string());
+            return Ok((bin, chromium_dl::BrowserEngineKind::FingerprintChromium, exact_ver));
+        }
+        let bin = self.resolve_chromium_path()?;
+        let kind = chromium_dl::classify_browser_engine_with_data_dir(&data_dir, &bin);
+        let ver = if kind == chromium_dl::BrowserEngineKind::FingerprintChromium {
+            chromium_dl::detect_kernel_version_for_path(&data_dir, &bin).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        Ok((bin, kind, ver))
+    }
+
     pub async fn start(
         &self,
         profile_id: &str,
@@ -154,9 +188,9 @@ impl RuntimeManager {
             .map_err(|e| (e.to_string(), None))?;
 
         let native = cfg.browser_mode.is_native();
-        let chromium_bin = self.resolve_profile_browser(cfg.browser_mode)
+        let (chromium_bin, engine_kind, launch_kernel_version) = self
+            .resolve_profile_browser_for_config(&cfg)
             .map_err(|e| (e.to_string(), None))?;
-        let engine_kind = chromium_dl::classify_browser_engine(&chromium_bin);
         let px = &mut cfg.network_and_proxy.proxy;
         if px.enabled && px.protocol.eq_ignore_ascii_case("https") && !px.tls_cert_sha256.is_empty() {
             px.local_bridge_enabled = true;
@@ -278,6 +312,7 @@ impl RuntimeManager {
                 proxy_bridge_addr: String::new(),
                 launch_proxy: String::new(),
                 launch_engine: String::new(),
+                launch_kernel_version: String::new(),
                 launch_storage: String::new(),
                 automation_mode: cfg.automation.enabled,
                 automation_engine: String::new(),
@@ -344,6 +379,7 @@ impl RuntimeManager {
                 BrowserMode::Inherit => engine_kind.as_str(),
                 BrowserMode::SystemChrome => "system_chrome",
             }.into(),
+            launch_kernel_version,
             launch_storage: cfg.storage.user_data_dir_rel.clone(),
             launch_proxy: {
                 let px = &cfg.network_and_proxy.proxy;
@@ -442,6 +478,7 @@ impl RuntimeManager {
             proxy_bridge_addr: String::new(),
             launch_proxy: String::new(),
             launch_engine: String::new(),
+            launch_kernel_version: String::new(),
             launch_storage: String::new(),
             automation_mode: false,
             automation_engine: String::new(),

@@ -101,6 +101,19 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
             "/api/v1/chromium/install-progress",
             get(handle_chromium_install_progress),
         )
+        .route("/api/v1/chromium/kernels", get(handle_list_fp_kernels))
+        .route(
+            "/api/v1/chromium/kernels/activate",
+            post(handle_activate_fp_kernel),
+        )
+        .route(
+            "/api/v1/chromium/kernels/uninstall",
+            post(handle_uninstall_fp_kernel),
+        )
+        .route(
+            "/api/v1/chromium/kernels/register-custom",
+            post(handle_register_custom_fp_kernel),
+        )
         .route("/api/v1/open-url", post(handle_open_url))
         .route("/api/v1/presets", get(handle_presets))
         .route("/api/v1/fingerprint/providers", get(handle_providers))
@@ -210,7 +223,7 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
     let engine_kind = chromium
         .as_ref()
         .ok()
-        .map(|p| crate::runtime::chromium_dl::classify_browser_engine(p));
+        .map(|p| crate::runtime::chromium_dl::classify_browser_engine_with_data_dir(&cfg.data_dir, p));
     let is_branded = matches!(
         engine_kind,
         Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
@@ -220,6 +233,13 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
         Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
     );
     let fp_installed = crate::runtime::chromium_dl::expected_installed_fp_chromium(&cfg.data_dir);
+    let fp_kernels = crate::runtime::chromium_dl::list_fp_kernels(&cfg.data_dir);
+    let installed_fp_count = fp_kernels.iter().filter(|k| k.installed).count();
+    let active_kernel_ver = chromium
+        .as_ref()
+        .ok()
+        .and_then(|p| crate::runtime::chromium_dl::detect_kernel_version_for_path(&cfg.data_dir, p))
+        .unwrap_or_default();
     Json(json!({
         "chromium_path": cfg.chromium_path,
         "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
@@ -230,6 +250,9 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
         "fp_chromium_installed": fp_installed.is_some(),
         "fp_chromium_path": fp_installed.map(|p| p.display().to_string()).unwrap_or_default(),
+        "active_kernel_version": active_kernel_ver,
+        "installed_fp_kernels_count": installed_fp_count,
+        "fp_kernels": fp_kernels,
         "recommended_fp_chromium_version": crate::runtime::chromium_dl::recommended_fp_chromium_version(),
         "system_branded_chrome": crate::runtime::chromium_dl::detect_system_branded_chrome()
             .map(|p| p.display().to_string())
@@ -305,12 +328,43 @@ async fn handle_detect_chromium(State(st): State<AppState>) -> Response {
     }
 }
 
-async fn handle_install_fp_chromium(State(st): State<AppState>) -> Response {
+#[derive(Deserialize, Default)]
+struct InstallFpReq {
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    activate: Option<bool>,
+}
+
+async fn handle_install_fp_chromium(State(st): State<AppState>, body: Bytes) -> Response {
+    let req: InstallFpReq = if body.is_empty() {
+        InstallFpReq::default()
+    } else {
+        serde_json::from_slice(&body).unwrap_or_default()
+    };
     let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
-    match crate::runtime::chromium_dl::download_and_install_fp_chromium(&data_dir).await {
-        Ok(bin_path) => {
-            let path_str = bin_path.display().to_string();
-            {
+    let ver_opt = if req.version.trim().is_empty() {
+        None
+    } else {
+        Some(req.version.trim())
+    };
+    match crate::runtime::chromium_dl::download_and_install_fp_chromium_version(&data_dir, ver_opt)
+        .await
+    {
+        Ok(info) => {
+            let path_str = info.executable_path.clone();
+            let should_activate = req.activate.unwrap_or_else(|| {
+                let cfg = st.app_cfg.read().unwrap();
+                cfg.chromium_path.trim().is_empty()
+                    || !matches!(
+                        crate::runtime::chromium_dl::classify_browser_engine_with_data_dir(
+                            &cfg.data_dir,
+                            std::path::Path::new(&cfg.chromium_path)
+                        ),
+                        crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium
+                    )
+            });
+            if should_activate {
                 let mut cfg = st.app_cfg.write().unwrap();
                 cfg.chromium_path = path_str.clone();
                 let _ = save_app_config(&cfg);
@@ -319,14 +373,135 @@ async fn handle_install_fp_chromium(State(st): State<AppState>) -> Response {
                 StatusCode::OK,
                 Json(json!({
                     "installed": true,
+                    "activated": should_activate,
                     "path": path_str,
-                    "version": crate::runtime::chromium_dl::recommended_fp_chromium_version(),
+                    "version": info.version,
+                    "major": info.major,
+                    "kernel": info,
                     "engine_kind": "fingerprint_chromium",
                 })),
             )
                 .into_response()
         }
         Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
+    }
+}
+
+async fn handle_list_fp_kernels(State(st): State<AppState>) -> impl IntoResponse {
+    let cfg = st.app_cfg.read().unwrap().clone();
+    let chromium = st.rt_mgr.resolve_chromium_path();
+    let active_path = chromium
+        .as_ref()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let active_version = chromium
+        .as_ref()
+        .ok()
+        .and_then(|p| crate::runtime::chromium_dl::detect_kernel_version_for_path(&cfg.data_dir, p))
+        .unwrap_or_default();
+    let kernels = crate::runtime::chromium_dl::list_fp_kernels(&cfg.data_dir);
+    let installed_count = kernels.iter().filter(|k| k.installed).count();
+    Json(json!({
+        "kernels": kernels,
+        "installed_count": installed_count,
+        "active_path": active_path,
+        "active_version": active_version,
+        "os": st.adapter.os_name(),
+        "arch": st.adapter.arch_name(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct KernelVersionReq {
+    version: String,
+}
+
+async fn handle_activate_fp_kernel(
+    State(st): State<AppState>,
+    Json(req): Json<KernelVersionReq>,
+) -> Response {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    let Some(bin) = crate::runtime::chromium_dl::resolve_fp_kernel_by_version(&data_dir, &req.version)
+    else {
+        return err_json(
+            StatusCode::NOT_FOUND,
+            format!("Kernel version {:?} is not installed", req.version),
+        );
+    };
+    let path_str = bin.display().to_string();
+    {
+        let mut cfg = st.app_cfg.write().unwrap();
+        cfg.chromium_path = path_str.clone();
+        if let Err(e) = save_app_config(&cfg) {
+            return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+        }
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "activated": true,
+            "version": req.version,
+            "path": path_str,
+        })),
+    )
+        .into_response()
+}
+
+async fn handle_uninstall_fp_kernel(
+    State(st): State<AppState>,
+    Json(req): Json<KernelVersionReq>,
+) -> Response {
+    if st.rt_mgr.running_count() > 0 {
+        return err_json(
+            StatusCode::CONFLICT,
+            "Stop all running browser profiles before uninstalling a kernel version".into(),
+        );
+    }
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    let old_bin = crate::runtime::chromium_dl::resolve_fp_kernel_by_version(&data_dir, &req.version)
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    if let Err(e) =
+        crate::runtime::chromium_dl::uninstall_fp_chromium_version(&data_dir, &req.version)
+    {
+        return err_json(StatusCode::BAD_REQUEST, e.to_string());
+    }
+    // 若全局默认路径正好指向刚卸载的版本，自动切到剩余已安装 C++ 内核或清空
+    {
+        let mut cfg = st.app_cfg.write().unwrap();
+        if !old_bin.is_empty() && cfg.chromium_path == old_bin {
+            cfg.chromium_path =
+                crate::runtime::chromium_dl::expected_installed_fp_chromium(&data_dir)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+            let _ = save_app_config(&cfg);
+        }
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "uninstalled": true,
+            "version": req.version,
+        })),
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct RegisterCustomKernelReq {
+    version: String,
+    path: String,
+}
+
+async fn handle_register_custom_fp_kernel(
+    State(st): State<AppState>,
+    Json(req): Json<RegisterCustomKernelReq>,
+) -> Response {
+    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+    let p = PathBuf::from(req.path.trim());
+    match crate::runtime::chromium_dl::register_custom_fp_kernel(&data_dir, &req.version, &p) {
+        Ok(info) => (StatusCode::OK, Json(json!({ "kernel": info }))).into_response(),
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
     }
 }
 
@@ -877,7 +1052,7 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
     let engine_kind = chromium
         .as_ref()
         .ok()
-        .map(|p| crate::runtime::chromium_dl::classify_browser_engine(p));
+        .map(|p| crate::runtime::chromium_dl::classify_browser_engine_with_data_dir(&cfg.data_dir, p));
     let is_branded = matches!(
         engine_kind,
         Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
@@ -886,6 +1061,15 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
         engine_kind,
         Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
     );
+    let active_kernel_ver = chromium
+        .as_ref()
+        .ok()
+        .and_then(|p| crate::runtime::chromium_dl::detect_kernel_version_for_path(&cfg.data_dir, p))
+        .unwrap_or_default();
+    let installed_fp_count = crate::runtime::chromium_dl::list_fp_kernels(&cfg.data_dir)
+        .into_iter()
+        .filter(|k| k.installed)
+        .count();
     Json(json!({
         "status": "ok",
         "version": env!("CARGO_PKG_VERSION"),
@@ -899,6 +1083,8 @@ async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
         "chromium_is_branded_chrome": is_branded,
         "chromium_is_fp_chromium": is_fp_chromium,
         "browser_engine_kind": engine_kind.map(|k| k.as_str()).unwrap_or("none"),
+        "active_kernel_version": active_kernel_ver,
+        "installed_fp_kernels_count": installed_fp_count,
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
         "chromium_path": chromium.map(|p| p.display().to_string()).unwrap_or_default(),
         "running_count": st.rt_mgr.running_count(),
@@ -997,6 +1183,8 @@ async fn handle_list_profiles(
 struct CreateProfileReq {
     browser_mode: Option<crate::config::BrowserMode>,
     #[serde(default)]
+    kernel_version: String,
+    #[serde(default)]
     provider: String,
     #[serde(default)]
     preset_id: String,
@@ -1055,6 +1243,9 @@ async fn handle_create_profile(
         if let Some(mode) = req.browser_mode {
             generated.browser_mode = mode;
         }
+        if !req.kernel_version.trim().is_empty() {
+            generated.kernel_version = req.kernel_version.trim().to_string();
+        }
         if let Some(px) = req.proxy {
             generated.network_and_proxy.proxy = px;
         }
@@ -1069,6 +1260,38 @@ async fn handle_create_profile(
         }
         generated
     };
+
+    if cfg.browser_mode == crate::config::BrowserMode::SystemChrome {
+        cfg.kernel_version.clear();
+    } else if cfg.kernel_version.trim().eq_ignore_ascii_case("auto") {
+        // 多版本防关联自动轮换：从当前已安装的 C++ 指纹内核版本中挑选使用次数最少的版本绑定
+        let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+        let installed: Vec<String> = crate::runtime::chromium_dl::list_fp_kernels(&data_dir)
+            .into_iter()
+            .filter(|k| k.installed)
+            .map(|k| k.version)
+            .collect();
+        if installed.is_empty() {
+            cfg.kernel_version.clear();
+        } else {
+            let existing = st.store.list(&ListFilter::default()).unwrap_or_default();
+            let mut counts: HashMap<String, usize> =
+                installed.iter().map(|v| (v.clone(), 0)).collect();
+            for p in existing {
+                if let Some(c) = counts.get_mut(p.kernel_version.trim()) {
+                    *c += 1;
+                }
+            }
+            let picked = installed
+                .iter()
+                .min_by_key(|v| counts.get(*v).copied().unwrap_or(0))
+                .cloned()
+                .unwrap_or_default();
+            cfg.kernel_version = picked;
+        }
+    } else {
+        cfg.kernel_version = cfg.kernel_version.trim().to_string();
+    }
 
     if let Err(e) = cfg.ensure_defaults(st.adapter.os_name(), &cjk) {
         return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
@@ -1148,6 +1371,38 @@ async fn handle_update_profile(
 ) -> Response {
     cfg.profile_id = id.clone();
     let cjk = st.adapter.host_cjk_fallback_fonts();
+    if cfg.browser_mode == crate::config::BrowserMode::SystemChrome {
+        cfg.kernel_version.clear();
+    } else if cfg.kernel_version.trim().eq_ignore_ascii_case("auto") {
+        // 多版本防关联自动轮换：从当前已安装的 C++ 指纹内核版本中挑选使用次数最少的版本绑定
+        let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
+        let installed: Vec<String> = crate::runtime::chromium_dl::list_fp_kernels(&data_dir)
+            .into_iter()
+            .filter(|k| k.installed)
+            .map(|k| k.version)
+            .collect();
+        if installed.is_empty() {
+            cfg.kernel_version.clear();
+        } else {
+            let existing = st.store.list(&ListFilter::default()).unwrap_or_default();
+            let mut counts: HashMap<String, usize> =
+                installed.iter().map(|v| (v.clone(), 0)).collect();
+            for p in existing {
+                if let Some(c) = counts.get_mut(p.kernel_version.trim()) {
+                    *c += 1;
+                }
+            }
+            let picked = installed
+                .iter()
+                .min_by_key(|v| counts.get(*v).copied().unwrap_or(0))
+                .cloned()
+                .unwrap_or_default();
+            cfg.kernel_version = picked;
+        }
+    } else {
+        cfg.kernel_version = cfg.kernel_version.trim().to_string();
+    }
+
     if let Err(e) = cfg.ensure_defaults(st.adapter.os_name(), &cjk) {
         return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }

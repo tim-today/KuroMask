@@ -25,6 +25,7 @@
   ],
   "properties": {
     "browser_mode": { "type": "string", "enum": ["inherit", "system_chrome"], "default": "inherit" },
+    "kernel_version": { "type": "string", "default": "" },
     "schema_version": {
       "type": "string",
       "const": "1.0.0"
