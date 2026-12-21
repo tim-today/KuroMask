@@ -123,11 +123,6 @@ impl RuntimeManager {
             BrowserMode::Inherit => self.resolve_chromium_path(),
             BrowserMode::SystemChrome => chromium_dl::detect_system_branded_chrome()
                 .ok_or_else(|| anyhow!("System Chrome unavailable. Install Google Chrome first.")),
-            BrowserMode::ChromeForTesting => {
-                let cfg = self.app_cfg.read().unwrap();
-                chromium_dl::expected_installed_binary(&cfg.data_dir)
-                    .ok_or_else(|| anyhow!("Install Chrome for Testing in Settings first."))
-            }
         }
     }
 
@@ -348,7 +343,6 @@ impl RuntimeManager {
             launch_engine: match cfg.browser_mode {
                 BrowserMode::Inherit => engine_kind.as_str(),
                 BrowserMode::SystemChrome => "system_chrome",
-                BrowserMode::ChromeForTesting => "chrome_for_testing",
             }.into(),
             launch_storage: cfg.storage.user_data_dir_rel.clone(),
             launch_proxy: {

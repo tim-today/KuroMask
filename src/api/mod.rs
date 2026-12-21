@@ -96,7 +96,6 @@ pub fn build_router_with_ui(state: AppState, ui_bridge: Option<UiBridgeFn>) -> R
             get(handle_get_settings).put(handle_update_settings),
         )
         .route("/api/v1/chromium/detect", post(handle_detect_chromium))
-        .route("/api/v1/chromium/install", post(handle_install_chromium))
         .route("/api/v1/chromium/install-fp", post(handle_install_fp_chromium))
         .route(
             "/api/v1/chromium/install-progress",
@@ -221,7 +220,6 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
         Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
     );
     let fp_installed = crate::runtime::chromium_dl::expected_installed_fp_chromium(&cfg.data_dir);
-    let cft_installed = crate::runtime::chromium_dl::expected_installed_binary(&cfg.data_dir);
     Json(json!({
         "chromium_path": cfg.chromium_path,
         "detected_chromium": chromium.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
@@ -232,14 +230,10 @@ async fn handle_get_settings(State(rst): State<RouterState>) -> impl IntoRespons
         "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
         "fp_chromium_installed": fp_installed.is_some(),
         "fp_chromium_path": fp_installed.map(|p| p.display().to_string()).unwrap_or_default(),
-        "cft_installed": cft_installed.is_some(),
-        "cft_path": cft_installed.map(|p| p.display().to_string()).unwrap_or_default(),
         "recommended_fp_chromium_version": crate::runtime::chromium_dl::recommended_fp_chromium_version(),
-        "recommended_cft_version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
         "system_branded_chrome": crate::runtime::chromium_dl::detect_system_branded_chrome()
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
-        "recommended_cft_version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
         "listen_addr": cfg.listen_addr,
         "data_dir": cfg.data_dir,
         "locale": cfg.locale,
@@ -308,30 +302,6 @@ async fn handle_detect_chromium(State(st): State<AppState>) -> Response {
         )
             .into_response(),
         Err(e) => err_json(StatusCode::NOT_FOUND, e.to_string()),
-    }
-}
-
-async fn handle_install_chromium(State(st): State<AppState>) -> Response {
-    let data_dir = st.app_cfg.read().unwrap().data_dir.clone();
-    match crate::runtime::chromium_dl::download_and_install_chromium(&data_dir).await {
-        Ok(bin_path) => {
-            let path_str = bin_path.display().to_string();
-            {
-                let mut cfg = st.app_cfg.write().unwrap();
-                cfg.chromium_path = path_str.clone();
-                let _ = save_app_config(&cfg);
-            }
-            (
-                StatusCode::OK,
-                Json(json!({
-                    "installed": true,
-                    "path": path_str,
-                    "version": crate::runtime::chromium_dl::RECOMMENDED_CFT_VERSION,
-                })),
-            )
-                .into_response()
-        }
-        Err(e) => err_json(StatusCode::BAD_GATEWAY, e.to_string()),
     }
 }
 

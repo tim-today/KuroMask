@@ -32,7 +32,7 @@
 ## 主な機能
 
 - **完全分離されたマルチプロファイル＆タブ自動復元**: 各プロファイルに独立した `--user-data-dir`、決定論的指紋シード、Cookie を割り当て。終了時に開いていたタブを記憶し、次回起動時に自動で復元します。
-- **ネイティブ C++ 指紋カーネル（`fingerprint-chromium`）＆ワンクリック導入**: macOS (`arm64`/`x64`)・Windows (`x64`)・Linux (`x64`) 向けに C++ パッチ済み **fingerprint-chromium** を設定画面からワンクリック導入可能。各プロファイルの `--fingerprint` シード・OS/バージョン・CPU/メモリ・Canvas/WebGL/Audio/フォントノイズ・タイムゾーン・言語を C++/Blink 層でネイティブ適用し、**`--load-extension` ゼロ・JS プロトタイプ改変ゼロ・自動化フラグゼロ** で高いステルス性と Google ログイン互換性を両立します。公式 Google Chrome や Chrome for Testing 134 への切替にも対応。
+- **デフォルト推奨・ネイティブ C++ 指紋カーネル（`fingerprint-chromium`）＆ワンクリック導入**: macOS (`arm64`/`x64`)・Windows (`x64`)・Linux (`x64`) 向けに C++ パッチ済み **fingerprint-chromium** をリアルタイム進捗バー付きでワンクリック導入可能。各プロファイルの `--fingerprint` シード・実機整合ハードウェア・Canvas/WebGL/Audio/フォント分離・タイムゾーン・言語を C++/Blink 層でネイティブ適用し、**`--load-extension` ゼロ・JS フックゼロ・自動化フラグゼロ** を実現。**公式 Google Chrome**（**指紋差なし・Cookie / ストレージ / IP 隔離のみ**）への切替にも対応。
 - **ゼロ MITM プロキシブリッジ＆疎通テスト**: 認証付き **HTTPS (TLS) / HTTP / SOCKS5** と **SSH トンネル**をリモート DNS 付きで透過中継し、フォーム内の **テスト** ボタンで即時検証可能。TLS 復号を行わずネイティブ TLS / HTTP/2 指紋を維持します。
 - **純 Rust SSH トンネル＆ワンクリック遠隔プロキシウィザード**: 外部 `ssh` 不要の純 Rust SSH2 トンネルに加え、**3 ステップ SSH プロキシウィザード**を内蔵。サーバー上の既存プロキシ自動検出・ワンクリック再利用（重複構築防止）、空き TCP ポート自動検出、**HTTPS (`http+tls`) / SOCKS5** プロキシの自動構築（GOST v3 + SOCKS5 のみ Python で代替可能 + `systemd`）とワンクリック削除に対応します。
 - **出口 IP・タイムゾーン・言語の自動整合**: 出口 IP 事前チェックでタイムゾーン・位置情報・WebRTC IP を自動整合し、`ja-JP` / `en-US` / `zh-CN` 等のブラウザ表示言語も確実に反映します。
@@ -108,7 +108,7 @@ SSH 接続前に信頼できる経路でホスト鍵を検証し、`~/.ssh/known
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **動作要件**: Chromium / Chrome for Testing（設定画面からワンクリック導入可能、完全指紋エンジン対応）。  
+> **動作要件**: デフォルト推奨の **C++ 指紋カーネル（`fingerprint-chromium`）**（設定画面から進捗バー付きでワンクリック導入可能）。  
 > **macOS 補足**: 初回起動時に Gatekeeper の警告が出た場合は `xattr -cr /Applications/KuroMask.app` を実行してください。
 
 ---
@@ -131,4 +131,4 @@ cargo build --release
 
 ### ネイティブブラウザモード
 
-新規作成時に一般タブでシステム Chrome または Chrome for Testing を選択できます。専用のデータディレクトリを使用し、プロキシ、WebRTC、任意のデバッグ設定を維持します。UA、言語、タイムゾーン、表示にはブラウザの標準設定を使用し、アプリの拡張機能は読み込みません。作成後のモード変更はできません。既存の環境は全体設定を継承します。Chrome for Testing は個別に更新してください。指定ブラウザが見つからない場合は起動を中止します。
+新規環境はデフォルトで **C++ 指紋カーネル** によるマルチ指紋分離を使用します。一般タブで **公式 Google Chrome** を選択することも可能です（**指紋差なし・Cookie / ストレージ / IP のみ隔離**、プロキシ・WebRTC 設定を維持しアプリの拡張機能は読み込みません）。作成後のモード変更はできません。指定ブラウザが見つからない場合は起動を中止します。

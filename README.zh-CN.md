@@ -32,7 +32,7 @@
 ## 核心特性
 
 - **多环境强隔离与标签页自动恢复**：每个 Profile 拥有独立的 `--user-data-dir`、确定性指纹 Seed、Cookies 与本地存储；关闭浏览器自动记住打开的标签页，下次启动无缝恢复上次页面。
-- **原生 C++ 指纹内核（`fingerprint-chromium`）与一键安装**：设置内置一键下载安装 C++ 源码级防关联内核 **fingerprint-chromium**（覆盖 macOS `arm64`/`x64`、Windows `x64`、Linux `x64` 及国内高速镜像）。直接通过 C++/Blink 原生启动参数接管每个环境的确定性 `--fingerprint` Seed、操作系统/版本、CPU/内存、Canvas/WebGL/Audio/字体噪声、Client Hints、时区与语言，**零 `--load-extension` 扩展、零 JS 原型链注入、零自动化特征**，同时支持一键切换官方 Google Chrome 或 Chrome for Testing 134。
+- **默认首选原生 C++ 指纹内核（`fingerprint-chromium`）与一键安装**：设置内置带实时进度条的一键下载安装器（覆盖 macOS `arm64`/`x64`、Windows `x64`、Linux `x64` 及国内高速镜像）。直接通过 C++/Blink 原生启动参数接管每个环境的确定性 `--fingerprint` Seed、真实量产硬件配对、Canvas/WebGL/Audio/字体隔离、Client Hints、时区与语言，**零 `--load-extension` 扩展、零 JS 原型链注入、零自动化特征**；同时提供 **官方 Google Chrome** 选项（**无指纹差异，仅隔离 Cookie / 存储 / IP**）。
 - **零 MITM 多协议代理桥与实时连通测试**：内置本地透明转发桥，原生支持带账密 **HTTPS (TLS) / HTTP / SOCKS5** 与 **SSH 隧道**，支持远端 DNS 与表单内一键 **测试**，全程不做 TLS 拦截解密，完整保留 Chromium 原生 TLS 与 HTTP/2 指纹。
 - **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 **HTTPS (`http+tls`) 或 SOCKS5** 代理（GOST v3 + 仅 SOCKS5 支持 Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
 - **出口 IP、时区与语言对齐**：一键预检出口 IP（含 SSH 隧道出口）并自动对齐时区、地理坐标与 WebRTC 公网 IP；跨平台同步浏览器界面与网页默认语言（如 `en-US`、`ja-JP`、`zh-CN`）。
@@ -108,7 +108,7 @@
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **运行依赖**：推荐使用 Chromium / Chrome for Testing 内核（可在应用「设置」中一键高速下载安装，解锁完整深度指纹仿真）。  
+> **运行依赖**：默认首选 **C++ 指纹内核（`fingerprint-chromium`）**（可在应用「设置」中一键高速下载安装并实时查看进度条）。  
 > **macOS 提示**：开源未签名包首次打开如提示安全拦截，执行一次 `xattr -cr /Applications/KuroMask.app` 即可。
 
 ---
@@ -140,4 +140,4 @@ cargo build --release
 
 ### 原生浏览器模式
 
-新建环境时，在通用页选择系统 Chrome 或 Chrome for Testing。两者使用独立数据目录，保留代理、WebRTC 策略和可选调试设置，沿用浏览器默认 UA、语言、时区及显示设置，不加载项目扩展。模式创建后固定。已有环境继续继承全局设置。请单独更新 Chrome for Testing。指定浏览器缺失时启动会报错。
+新建环境默认首选 **C++ 指纹内核** 实现多环境独立指纹防关联；也可在通用页选择 **官方 Google Chrome**（**无指纹差异，仅隔离 Cookie / 存储 / IP**，沿用浏览器默认 UA、语言、时区及显示设置，不加载项目扩展，保留独立数据目录与代理/WebRTC 策略）。模式创建后固定；指定浏览器缺失时启动会报错。

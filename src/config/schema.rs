@@ -9,10 +9,13 @@ pub const CURRENT_SCHEMA_VERSION: &str = "1.0.0";
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum BrowserMode {
+    /// 默认首选：继承全局内核（默认 C++ 指纹内核 fingerprint-chromium，多环境独立指纹真防关联）。
+    /// 兼容历史配置中残留的 `chrome_for_testing`，自动平滑回退到默认模式。
     #[default]
+    #[serde(alias = "chrome_for_testing")]
     Inherit,
+    /// 原生官方 Google Chrome（无指纹差异，仅隔离 Cookie / 存储 / IP）。
     SystemChrome,
-    ChromeForTesting,
 }
 
 impl BrowserMode {

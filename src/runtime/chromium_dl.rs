@@ -7,7 +7,6 @@ use std::process::Command;
 use std::sync::{OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
-pub const RECOMMENDED_CFT_VERSION: &str = "134.0.6998.165";
 pub const FP_CHROMIUM_VER_MAC_X64: &str = "152.0.7977.82";
 pub const FP_CHROMIUM_VER_STANDARD: &str = "148.0.7778.215";
 
@@ -611,160 +610,7 @@ fn install_downloaded_fp_archive(archive_path: &Path, target_root: &Path) -> Res
     }
 }
 
-fn cft_platform_key() -> Result<&'static str> {
-    if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "aarch64") {
-            Ok("mac-arm64")
-        } else {
-            Ok("mac-x64")
-        }
-    } else if cfg!(target_os = "windows") {
-        Ok("win64")
-    } else if cfg!(target_os = "linux") {
-        Ok("linux64")
-    } else {
-        Err(anyhow!("Unsupported OS for automatic Chrome for Testing download"))
-    }
-}
-
-pub fn expected_installed_binary(data_dir: &Path) -> Option<PathBuf> {
-    let root = data_dir.join("chromium");
-    let plat = cft_platform_key().ok()?;
-    let candidate = if cfg!(target_os = "macos") {
-        root.join(format!("chrome-{}", plat))
-            .join("Google Chrome for Testing.app")
-            .join("Contents")
-            .join("MacOS")
-            .join("Google Chrome for Testing")
-    } else if cfg!(target_os = "windows") {
-        root.join(format!("chrome-{}", plat)).join("chrome.exe")
-    } else {
-        root.join(format!("chrome-{}", plat)).join("chrome")
-    };
-    if candidate.is_file() {
-        Some(candidate)
-    } else {
-        None
-    }
-}
-
-/// 一键下载并解压官方 Chrome for Testing（优先走国内 npmmirror 高速镜像，自动回退 Google 官方源），
-/// 安装到 `<data_dir>/chromium/` 目录中并返回可执行文件路径，并实时更新进度。
-pub async fn download_and_install_chromium(data_dir: &Path) -> Result<PathBuf> {
-    if let Some(existing) = expected_installed_binary(data_dir) {
-        return Ok(existing);
-    }
-
-    let mut session = DownloadSessionGuard::acquire("cft", RECOMMENDED_CFT_VERSION)?;
-
-    let res: Result<PathBuf> = async {
-        let plat = cft_platform_key()?;
-        let sources = [
-            (
-                "npmmirror Mirror",
-                format!(
-                    "https://registry.npmmirror.com/-/binary/chrome-for-testing/{ver}/{plat}/chrome-{plat}.zip",
-                    ver = RECOMMENDED_CFT_VERSION,
-                    plat = plat
-                ),
-            ),
-            (
-                "Google Official",
-                format!(
-                    "https://storage.googleapis.com/chrome-for-testing-public/{ver}/{plat}/chrome-{plat}.zip",
-                    ver = RECOMMENDED_CFT_VERSION,
-                    plat = plat
-                ),
-            ),
-        ];
-
-        let target_root = data_dir.join("chromium");
-        fs::create_dir_all(&target_root)?;
-        let zip_path = target_root.join(format!("chrome-{}.zip", plat));
-
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(600))
-            .user_agent("KuroMask/1.2")
-            .build()?;
-
-        download_from_mirrors(&client, &sources, &zip_path, 50 * 1024 * 1024)
-            .await
-            .map_err(|e| anyhow!("Failed to download Chrome for Testing: {}", e))?;
-
-        update_progress(|p| {
-            p.stage = "extracting".to_string();
-            p.percent = 95.0;
-            p.speed_bps = 0;
-            p.eta_secs = None;
-        });
-
-        let zip_bg = zip_path.clone();
-        let root_bg = target_root.clone();
-        let extract_res = tokio::task::spawn_blocking(move || {
-            let res = extract_archive(&zip_bg, &root_bg);
-            let _ = fs::remove_file(&zip_bg);
-            res
-        })
-        .await
-        .map_err(|e| anyhow!("extract task panicked: {}", e))?;
-        extract_res?;
-
-        let bin = expected_installed_binary(data_dir).ok_or_else(|| {
-            anyhow!(
-                "Chrome for Testing extracted to {:?} but executable not found",
-                target_root
-            )
-        })?;
-
-        #[cfg(target_os = "macos")]
-        {
-            if let Some(app_bundle) = bin
-                .parent()
-                .and_then(|p| p.parent())
-                .and_then(|p| p.parent())
-            {
-                let _ = Command::new("xattr").args(["-cr"]).arg(app_bundle).status();
-            }
-        }
-
-        Ok(bin)
-    }
-    .await;
-
-    match res {
-        Ok(bin) => {
-            session.mark_done(&bin);
-            Ok(bin)
-        }
-        Err(e) => {
-            session.mark_error(&e.to_string());
-            Err(e)
-        }
-    }
-}
-
-fn extract_archive(zip_path: &Path, dest: &Path) -> Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        let st = Command::new("ditto")
-            .args(["-xk"])
-            .arg(zip_path)
-            .arg(dest)
-            .status()
-            .context("run macOS ditto -xk")?;
-        if !st.success() {
-            return Err(anyhow!("ditto extraction failed with status {}", st));
-        }
-        Ok(())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        extract_zip_generic(zip_path, dest)
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 fn extract_zip_generic(zip_path: &Path, dest: &Path) -> Result<()> {
     let file = File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
@@ -782,13 +628,6 @@ fn extract_zip_generic(zip_path: &Path, dest: &Path) -> Result<()> {
             }
             let mut out = File::create(&out_path)?;
             std::io::copy(&mut entry, &mut out)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Some(mode) = entry.unix_mode() {
-                    let _ = fs::set_permissions(&out_path, fs::Permissions::from_mode(mode));
-                }
-            }
         }
     }
     Ok(())

@@ -32,7 +32,7 @@
 ## Features
 
 - **Isolated Multi-Profile Workspaces & Session Persistence**: Each profile runs in its own isolated `--user-data-dir` with an independent deterministic fingerprint seed, cookies, and storage. Automatically remembers open browser tabs on close and restores them seamlessly on next launch.
-- **Native C++ Fingerprint Kernel (`fingerprint-chromium`) & One-Click Setup**: Built-in one-click installer for C++-patched **fingerprint-chromium** across macOS (`arm64` & `x64`), Windows (`x64`), and Linux (`x64`). Applies per-profile `--fingerprint=<seed>`, platform, hardware concurrency, device memory, Canvas/WebGL/Audio/Font noise, timezone, and locale natively at the C++/Blink engine layer — with **zero `--load-extension`**, **zero JS prototype hooks**, **zero automation flags**, and full **Google Sign-In / Pixelscan** compatibility. Also supports Official Google Chrome and Chrome for Testing 134 as switchable engines.
+- **Native C++ Fingerprint Kernel (`fingerprint-chromium`, Default) & One-Click Setup**: Built-in one-click installer (with real-time progress bar) for C++-patched **fingerprint-chromium** across macOS (`arm64` & `x64`), Windows (`x64`), and Linux (`x64`). Applies per-profile `--fingerprint=<seed>`, realistic hardware pairing, Canvas/WebGL/Audio/Font isolation, timezone, and locale natively at the C++/Blink layer — with **zero `--load-extension`**, **zero JS prototype hooks**, **zero automation flags**, and full **Google Sign-In / Pixelscan** compatibility. Also supports switching to **Official Google Chrome** (no fingerprint diff; isolates Cookie / Storage / IP only).
 - **Zero-MITM Proxy Bridge & Live Test**: Built-in local loopback proxy bridge supports authenticated **HTTPS (TLS) / HTTP / SOCKS5** and **SSH tunnels** with remote DNS and a one-click inline **Test** button — preserving Chromium's native BoringSSL TLS & HTTP/2 fingerprints without MITM.
 - **Native SSH Tunnel & One-Click Remote Proxy Wizard**: Pure-Rust SSH2 tunnel (password / PAM / OpenSSH & PEM keys, zero external `ssh` binary) plus a built-in **3-step SSH Remote Proxy Wizard** that detects existing proxies on the server for one-click reuse (preventing duplicates), scans verified free TCP ports, deploys **HTTPS (`http+tls`) or SOCKS5** proxies via GOST v3 (with `systemd` and Python fallback for SOCKS5 only), and supports one-click uninstall with firewall cleanup.
 - **Exit IP, Timezone & Locale Alignment**: One-click exit IP preflight automatically aligns timezone, geolocation, and WebRTC IP; synchronizes browser UI and web language (`en-US`, `ja-JP`, `zh-CN`, etc.) across platforms.
@@ -108,7 +108,7 @@ Pre-built desktop packages are available on the **[Releases](https://github.com/
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
 
-> **Requirements**: A Chromium / Chrome for Testing binary (can be installed with one click inside **Settings** for full deep fingerprint support).  
+> **Requirements**: Uses the **C++ Fingerprint Kernel (`fingerprint-chromium`)** by default (one-click download with live progress bar inside **Settings**).  
 > **macOS Note**: For unsigned open-source builds, run `xattr -cr /Applications/KuroMask.app` once if Gatekeeper prompts on first launch.
 
 ---
@@ -140,4 +140,4 @@ cargo build --release
 
 ### Native browser modes
 
-Choose system Chrome or Chrome for Testing on the General tab when creating a profile. Both use separate profile data and retain proxy, WebRTC and optional debugging settings. They use browser defaults for UA, language, time zone and display and load no KuroMask extensions. The choice is fixed at creation. Existing profiles inherit global settings. Update Chrome for Testing separately. A missing browser stops launch.
+By default, new profiles use the **C++ Fingerprint Kernel** for true multi-profile anti-association. You can also choose **Official Google Chrome** on the General tab when creating a profile: it uses an isolated profile data directory and retains proxy / WebRTC settings with **no fingerprint difference** (isolates Cookie, Storage, and IP only, loading no KuroMask extensions). The choice is fixed at creation. A missing browser stops launch.

@@ -56,14 +56,11 @@ impl PlatformAdapter for WindowsAdapter {
         let pf86 = env::var("PROGRAMFILES(X86)").unwrap_or_default();
 
         let candidates = vec![
-            data_dir.join("chromium\\chrome-win64\\chrome.exe"),
-            data_dir.join("chromium\\chrome.exe"),
-            data_dir.join("chromium\\chromium.exe"),
-            PathBuf::from(&local).join("Chromium\\Application\\chrome.exe"),
-            PathBuf::from(&pf).join("Chromium\\Application\\chrome.exe"),
             PathBuf::from(&local).join("Google\\Chrome\\Application\\chrome.exe"),
             PathBuf::from(&pf).join("Google\\Chrome\\Application\\chrome.exe"),
             PathBuf::from(&pf86).join("Google\\Chrome\\Application\\chrome.exe"),
+            PathBuf::from(&local).join("Chromium\\Application\\chrome.exe"),
+            PathBuf::from(&pf).join("Chromium\\Application\\chrome.exe"),
         ];
         for c in candidates {
             if c.is_file() {

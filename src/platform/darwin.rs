@@ -50,16 +50,11 @@ impl PlatformAdapter for DarwinAdapter {
         }
         let home = env::var("HOME").unwrap_or_default();
         let candidates = vec![
-            data_dir.join("chromium/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
-            data_dir.join("chromium/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
-            data_dir.join("chromium/Chromium.app/Contents/MacOS/Chromium"),
-            data_dir.join("chromium/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
-            PathBuf::from("/Applications/Chromium.app/Contents/MacOS/Chromium"),
-            PathBuf::from("/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
-            PathBuf::from(&home).join("Applications/Chromium.app/Contents/MacOS/Chromium"),
             PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-            PathBuf::from("/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary"),
             PathBuf::from(&home).join("Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            PathBuf::from("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+            PathBuf::from(&home).join("Applications/Chromium.app/Contents/MacOS/Chromium"),
+            PathBuf::from("/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary"),
         ];
         for c in candidates {
             if is_executable(&c) {

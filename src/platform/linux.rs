@@ -50,19 +50,11 @@ impl PlatformAdapter for LinuxAdapter {
                 return Ok(fp);
             }
         }
-        for bundled in [
-            data_dir.join("chromium/chrome-linux64/chrome"),
-            data_dir.join("chromium/chrome"),
-        ] {
-            if is_executable(&bundled) {
-                return Ok(bundled);
-            }
-        }
         for bin in [
+            "/usr/bin/google-chrome-stable",
+            "/usr/bin/google-chrome",
             "/usr/bin/chromium",
             "/usr/bin/chromium-browser",
-            "/usr/bin/google-chrome",
-            "/usr/bin/google-chrome-stable",
         ] {
             let p = PathBuf::from(bin);
             if is_executable(&p) {

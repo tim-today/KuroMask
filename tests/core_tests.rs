@@ -1262,7 +1262,12 @@ async fn native_browser_mode_is_isolated_and_preserves_proxy() {
     let mut legacy = serde_json::to_value(&cfg).unwrap();
     legacy.as_object_mut().unwrap().remove("browser_mode");
     assert_eq!(serde_json::from_value::<ProfileConfig>(legacy).unwrap().browser_mode, BrowserMode::Inherit);
-    cfg.browser_mode = BrowserMode::ChromeForTesting;
+    // 历史配置中的 chrome_for_testing 自动平滑回退到默认 Inherit（首选 C++ 指纹内核）
+    let mut legacy_cft = serde_json::to_value(&cfg).unwrap();
+    legacy_cft["browser_mode"] = serde_json::json!("chrome_for_testing");
+    assert_eq!(serde_json::from_value::<ProfileConfig>(legacy_cft).unwrap().browser_mode, BrowserMode::Inherit);
+
+    cfg.browser_mode = BrowserMode::SystemChrome;
     cfg.network_and_proxy.proxy.enabled = true;
     cfg.automation.enabled = false;
     let saved = store.create(&cfg).unwrap();
@@ -1270,7 +1275,7 @@ async fn native_browser_mode_is_isolated_and_preserves_proxy() {
     let plan = |kind| build_launch_plan_for_engine(&saved, &dir, Path::new("unused"),
         Some("127.0.0.1:17891"), &["extension".into()], kind);
     assert!(plan(BrowserEngineKind::FingerprintChromium).is_err());
-    let launch = plan(BrowserEngineKind::StandardChromium).unwrap();
+    let launch = plan(BrowserEngineKind::BrandedGoogleChrome).unwrap();
     assert_eq!(launch.cdp_port, 0);
     assert!(launch.args.iter().any(|a| a == "--proxy-server=http://127.0.0.1:17891"));
     for arg in launch.args {
@@ -1280,7 +1285,7 @@ async fn native_browser_mode_is_isolated_and_preserves_proxy() {
     }
     cfg.browser_mode = BrowserMode::Inherit;
     assert!(store.update(&cfg).is_err());
-    assert_eq!(store.get(&cfg.profile_id).unwrap().browser_mode, BrowserMode::ChromeForTesting);
+    assert_eq!(store.get(&cfg.profile_id).unwrap().browser_mode, BrowserMode::SystemChrome);
 }
 
 #[test]
@@ -1292,5 +1297,8 @@ fn missing_native_browser_does_not_use_global_binary() {
     let mgr = RuntimeManager::new(Arc::new(RwLock::new(app)), Arc::from(new_adapter()),
         Arc::new(Store::new(data.clone()).unwrap()), Arc::new(ExtensionManager::new(data).unwrap()));
     assert!(mgr.resolve_chromium_path().is_ok());
-    assert!(mgr.resolve_profile_browser(kuromask::config::BrowserMode::ChromeForTesting).is_err());
+    // 若系统装了 Chrome 则 SystemChrome 解析到的绝不是全局自定义的 current_exe
+    if let Ok(p) = mgr.resolve_profile_browser(kuromask::config::BrowserMode::SystemChrome) {
+        assert_ne!(p, std::env::current_exe().unwrap());
+    }
 }
