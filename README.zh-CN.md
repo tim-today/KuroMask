@@ -97,13 +97,37 @@
 
 ---
 
+## 权威第三方指纹与反风控测评结果
+
+基于 KuroMask 默认 **C++ 指纹内核（`fingerprint-chromium`）**，在 6 大主流权威指纹检测与人机风控平台上完成实机验证：
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Pixelscan-Consistent%20%7C%20No%20Masking-10b981?style=for-the-badge" alt="Pixelscan Consistent" />
+  <img src="https://img.shields.io/badge/BrowserScan-100%25%20真实度-10b981?style=for-the-badge" alt="BrowserScan 100%" />
+  <img src="https://img.shields.io/badge/BrowserCheak-100%20%2F%20100-10b981?style=for-the-badge" alt="BrowserCheak 100/100" />
+  <img src="https://img.shields.io/badge/BrowserInsight-No%20Masking-10b981?style=for-the-badge" alt="BrowserInsight Safe" />
+  <img src="https://img.shields.io/badge/Cloudflare%20Turnstile-无感通过%20PASS-f97316?style=for-the-badge" alt="Cloudflare Turnstile PASS" />
+  <img src="https://img.shields.io/badge/FingerprintJS%20v3%2B-独立稳定指纹-6960fc?style=for-the-badge" alt="FingerprintJS Isolated" />
+</p>
+
+| 测评平台 | 核心检测维度 | 实测通过结果 |
+| :--- | :--- | :--- |
+| <img src="assets/icons/benchmarks/pixelscan.svg" width="20" height="20" align="absmiddle" /> **[Pixelscan](https://pixelscan.net)** | 多层指纹伪装检测、Canvas / WebGL / Audio / 字体一致性、代理与自动化特征分析 | ![PASS](https://img.shields.io/badge/Consistent-No%20Masking%20Detected-10b981) · 无代理特征 · 无自动化痕迹 |
+| <img src="assets/icons/benchmarks/browserscan.svg" width="20" height="20" align="absmiddle" /> **[BrowserScan](https://www.browserscan.net)** | 深度交叉校验 WebGL 报告、Canvas、`Intl` 语言接口、请求头、时区与机器人风控 | ![100%](https://img.shields.io/badge/Authenticity-100%25-10b981) · 机器人检测：否 |
+| <img src="assets/icons/benchmarks/browsercheak.svg" width="20" height="20" align="absmiddle" /> **[BrowserCheak](https://browsercheak.com)** | 百分制综合指纹一致性评分、WebRTC 泄漏检测、代理/VPN 与自动化信号审计 | ![100/100](https://img.shields.io/badge/Score-100%20%2F%20100-10b981) · 无一致性异常 · WebRTC 无泄漏 |
+| <img src="assets/icons/benchmarks/browserinsight.svg" width="20" height="20" align="absmiddle" /> **[BrowserInsight](https://browserinsight.com)** | 浏览器身份、Canvas / WebGL / 字体伪装痕迹排查、代理安全性与 Bot 评估 | ![PASS](https://img.shields.io/badge/Fingerprint-No%20Masking%20Detected-10b981) · Bot：Normal · Proxy：Safe |
+| <img src="assets/icons/benchmarks/cloudflare.svg" width="20" height="20" align="absmiddle" /> **[Cloudflare Turnstile](https://ippure.com)** | 真实 Cloudflare 人机校验风控测试（非交互模式 Non-Interactive & 托管模式 Managed） | ![PASS](https://img.shields.io/badge/Turnstile-智能无感通过%20PASS-10b981) · 非交互 `1216 ms` · 托管 `755 ms`（零点击） |
+| <img src="assets/icons/benchmarks/ippure.svg" width="20" height="20" align="absmiddle" /> **[IPPure · FingerprintJS v3+](https://ippure.com)** | 商业级 FingerprintJS v3+ 跨环境访客 ID 差异化与确定性 Seed 稳定性验证 | ![ISOLATED](https://img.shields.io/badge/FingerprintJS%20v3%2B-多环境独立哈希-6960fc) · 单环境稳定、跨环境互异 |
+
+---
+
 ## 多平台测试通过率与实机仿真验证
 
 | 平台 | 自动化测试通过率 (CI) | 自动打包产物 | 仿真与安全性实测项 |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*`（12 项请求头）· `NavigatorUAData` · WebGL/Canvas/Audio · 同步 `iframe` · `Worker` 穿透 · 零全局属性泄露 |
-| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
-| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
+| **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | 原生 C++ 指纹内核 · 零 `--load-extension` · 零 JS Hook · `Intl`/WebGL/Canvas/Audio 全维度一致 |
+| **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
+| **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
 
 > **内核防关联机制**：在推荐的 **C++ 指纹内核（`fingerprint-chromium`）** 模式下，KuroMask 将每个环境全局唯一的确定性 `fingerprint_seed`、目标系统/版本、CPU 核心、内存、时区与语言直接映射为 C++ 原生启动参数（`--fingerprint`、`--fingerprint-platform`、`--fingerprint-brand=Chrome`、`--fingerprint-hardware-concurrency`、`--fingerprint-device-memory`、`--disable-non-proxied-udp`），全程不加载任何注入扩展、不改写 JS 原型链，彻底杜绝 Google 登录拦截、原型探测与 `Version Lie` 风险。
 
@@ -138,7 +162,7 @@ cargo build --release
 ./target/release/kuromask
 
 # 可选：本地打包 macOS KuroMask.app 与 DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.5 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.3.3 dist 1
 
 # 可选：无头模式运行本地 API 与 Web 界面（127.0.0.1:17980）
 ./target/release/kuromask --headless

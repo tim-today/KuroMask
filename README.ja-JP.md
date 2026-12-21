@@ -97,13 +97,37 @@ SSH 接続前に信頼できる経路でホスト鍵を検証し、`~/.ssh/known
 
 ---
 
+## 主要な第三者指紋・アンチボット評価結果
+
+KuroMask デフォルトの **C++ 指紋カーネル（`fingerprint-chromium`）** を用い、代表的な 6 つのブラウザ指紋・アンチボット検査サイトで実機検証を実施しました：
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Pixelscan-Consistent%20%7C%20No%20Masking-10b981?style=for-the-badge" alt="Pixelscan Consistent" />
+  <img src="https://img.shields.io/badge/BrowserScan-100%25%20Authenticity-10b981?style=for-the-badge" alt="BrowserScan 100%" />
+  <img src="https://img.shields.io/badge/BrowserCheak-100%20%2F%20100-10b981?style=for-the-badge" alt="BrowserCheak 100/100" />
+  <img src="https://img.shields.io/badge/BrowserInsight-No%20Masking-10b981?style=for-the-badge" alt="BrowserInsight Safe" />
+  <img src="https://img.shields.io/badge/Cloudflare%20Turnstile-Silent%20PASS-f97316?style=for-the-badge" alt="Cloudflare Turnstile PASS" />
+  <img src="https://img.shields.io/badge/FingerprintJS%20v3%2B-Isolated-6960fc?style=for-the-badge" alt="FingerprintJS Isolated" />
+</p>
+
+| 評価プラットフォーム | 主な検査項目 | 実機テスト結果 |
+| :--- | :--- | :--- |
+| <img src="assets/icons/benchmarks/pixelscan.svg" width="20" height="20" align="absmiddle" /> **[Pixelscan](https://pixelscan.net)** | 多層指紋マスキング検出・Canvas / WebGL / Audio / フォント整合性・プロキシおよび自動化挙動判定 | ![PASS](https://img.shields.io/badge/Consistent-No%20Masking%20Detected-10b981) · プロキシ未検出 · ボット挙動なし |
+| <img src="assets/icons/benchmarks/browserscan.svg" width="20" height="20" align="absmiddle" /> **[BrowserScan](https://www.browserscan.net)** | WebGL レポート・Canvas・`Intl` API・言語ヘッダー・タイムゾーン・Bot 信号の深層クロス検証 | ![100%](https://img.shields.io/badge/Authenticity-100%25-10b981) · Bot Detection: No |
+| <img src="assets/icons/benchmarks/browsercheak.svg" width="20" height="20" align="absmiddle" /> **[BrowserCheak](https://browsercheak.com)** | 100 点満点の指紋整合性スコア・WebRTC リーク検査・プロキシ / VPN・自動化チェック | ![100/100](https://img.shields.io/badge/Score-100%20%2F%20100-10b981) · 矛盾なし · WebRTC リークなし |
+| <img src="assets/icons/benchmarks/browserinsight.svg" width="20" height="20" align="absmiddle" /> **[BrowserInsight](https://browserinsight.com)** | Canvas・WebGL・フォントの改ざん検知・プロキシ安全性・ボットリスク評価 | ![PASS](https://img.shields.io/badge/Fingerprint-No%20Masking%20Detected-10b981) · Bot: Normal · Proxy: Safe |
+| <img src="assets/icons/benchmarks/cloudflare.svg" width="20" height="20" align="absmiddle" /> **[Cloudflare Turnstile](https://ippure.com)** | Cloudflare 人間認証チャレンジ検証（Non-Interactive モード & Managed モード） | ![PASS](https://img.shields.io/badge/Turnstile-Silent%20PASS-10b981) · Non-Interactive `1216 ms` · Managed `755 ms`（クリック不要） |
+| <img src="assets/icons/benchmarks/ippure.svg" width="20" height="20" align="absmiddle" /> **[IPPure · FingerprintJS v3+](https://ippure.com)** | 商用 FingerprintJS v3+ によるプロファイル間の識別子独立性および決定論的シード安定性 | ![ISOLATED](https://img.shields.io/badge/FingerprintJS%20v3%2B-Independent%20Hash-6960fc) · 環境ごとに独立かつ安定 |
+
+---
+
 ## プラットフォーム別テスト通過率＆実機検証
 
 | OS | 自動テスト通過率 (CI) | パッケージ | 実機シミュレーション検証 |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 項目) · `NavigatorUAData` · WebGL/Canvas/Audio · 同期 `iframe` · `Worker` · グローバル漏洩ゼロ |
-| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
-| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
+| **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | ネイティブ C++ カーネル · ゼロ拡張 · ゼロ JS フック · `Intl`/WebGL/Canvas/Audio 完全整合 |
+| **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
+| **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
 
 > **エンジンモード**: 推奨の **C++ 指紋カーネル（`fingerprint-chromium`）** では、各プロファイル固有の `fingerprint_seed`・対象 OS/バージョン・CPU/メモリ・タイムゾーン・言語を C++ ネイティブ起動オプション（`--fingerprint` / `--fingerprint-platform` / `--fingerprint-brand=Chrome` 等）へ直接マッピング。拡張機能や JS ラッパーを一切注入しないため、プロトタイプ検出・スタックトレース検出・バージョン不整合（Version Lie）を根本的に排除します。
 

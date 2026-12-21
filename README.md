@@ -97,13 +97,37 @@ Every profile is automatically validated on creation, edit, and launch. Any **`B
 
 ---
 
+## Third-Party Fingerprint & Anti-Bot Benchmarks
+
+Verified live with KuroMask's default **C++ Fingerprint Kernel (`fingerprint-chromium`)** across 6 industry-recognized fingerprint, consistency, and anti-bot evaluation platforms:
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Pixelscan-Consistent%20%7C%20No%20Masking-10b981?style=for-the-badge" alt="Pixelscan Consistent" />
+  <img src="https://img.shields.io/badge/BrowserScan-100%25%20Authenticity-10b981?style=for-the-badge" alt="BrowserScan 100%" />
+  <img src="https://img.shields.io/badge/BrowserCheak-100%20%2F%20100-10b981?style=for-the-badge" alt="BrowserCheak 100/100" />
+  <img src="https://img.shields.io/badge/BrowserInsight-No%20Masking%20Detected-10b981?style=for-the-badge" alt="BrowserInsight Safe" />
+  <img src="https://img.shields.io/badge/Cloudflare%20Turnstile-Silent%20PASS-f97316?style=for-the-badge" alt="Cloudflare Turnstile PASS" />
+  <img src="https://img.shields.io/badge/FingerprintJS%20v3%2B-Per--Profile%20Isolated-6960fc?style=for-the-badge" alt="FingerprintJS Isolated" />
+</p>
+
+| Platform | What It Evaluates | Live Test Result |
+| :--- | :--- | :--- |
+| <img src="assets/icons/benchmarks/pixelscan.svg" width="20" height="20" align="absmiddle" /> **[Pixelscan](https://pixelscan.net)** | Multi-layer fingerprint masking, Canvas/WebGL/Audio/Font anomalies, proxy & automation heuristics | ![PASS](https://img.shields.io/badge/Consistent-No%20Masking%20Detected-10b981) · No proxy · No bot behavior |
+| <img src="assets/icons/benchmarks/browserscan.svg" width="20" height="20" align="absmiddle" /> **[BrowserScan](https://www.browserscan.net)** | Deep cross-verification of WebGL Report, Canvas, `Intl` API, `Accept-Language`, Timezone & Bot signals | ![100%](https://img.shields.io/badge/Authenticity-100%25-10b981) · Bot Detection: No |
+| <img src="assets/icons/benchmarks/browsercheak.svg" width="20" height="20" align="absmiddle" /> **[BrowserCheak](https://browsercheak.com)** | 100-point fingerprint consistency audit, WebRTC leak check, proxy/VPN & automation detection | ![100/100](https://img.shields.io/badge/Score-100%20%2F%20100-10b981) · No consistency issues · WebRTC leak: No |
+| <img src="assets/icons/benchmarks/browserinsight.svg" width="20" height="20" align="absmiddle" /> **[BrowserInsight](https://browserinsight.com)** | Canvas, WebGL & font masking diagnostics, proxy safety & bot check scoring | ![PASS](https://img.shields.io/badge/Fingerprint-No%20Masking%20Detected-10b981) · Bot: Normal · Proxy: Safe |
+| <img src="assets/icons/benchmarks/cloudflare.svg" width="20" height="20" align="absmiddle" /> **[Cloudflare Turnstile](https://ippure.com)** | Real-world anti-bot challenge risk assessment (Non-Interactive & Managed modes) | ![PASS](https://img.shields.io/badge/Turnstile-Silent%20PASS-10b981) · Non-Interactive `1216 ms` · Managed `755 ms` (zero-click) |
+| <img src="assets/icons/benchmarks/ippure.svg" width="20" height="20" align="absmiddle" /> **[IPPure · FingerprintJS v3+](https://ippure.com)** | Commercial FingerprintJS v3+ visitor ID uniqueness & deterministic seed stability across profiles | ![ISOLATED](https://img.shields.io/badge/FingerprintJS%20v3%2B-Independent%20Hash-6960fc) · Unique & stable per profile |
+
+---
+
 ## Platform Verification & Test Pass Rates
 
 | Platform | Automated CI Suite | Release Packaging | Live Fingerprint & Stealth Audit |
 | :--- | :---: | :---: | :--- |
-| **macOS** (`arm64` / `x64`) | **9 / 9 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | HTTP `Sec-CH-UA*` (12 headers) · `NavigatorUAData` · WebGL/Canvas/Audio · Sync `iframe` · `Worker` · 0 Global Leaks |
-| **Windows** (`x64`) | **9 / 9 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
-| **Linux** (`x64`) | **9 / 9 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
+| **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | Native C++ Kernel · 0 `--load-extension` · 0 JS Hooks · Full `Intl`/WebGL/Canvas/Audio alignment |
+| **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
+| **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
 
 > **Engine Modes**: With the recommended **C++ Fingerprint Kernel (`fingerprint-chromium`)**, KuroMask maps each profile's unique deterministic `fingerprint_seed`, target OS/version, CPU/RAM, timezone, and locale directly to native C++ CLI switches (`--fingerprint`, `--fingerprint-platform`, `--fingerprint-brand=Chrome`, `--fingerprint-hardware-concurrency`, `--fingerprint-device-memory`, `--disable-non-proxied-udp`) without injecting any extension or JS wrapper — eliminating prototype/stack-trace detection and keeping native TLS/HTTP2 fingerprints intact.
 
@@ -138,7 +162,7 @@ cargo build --release
 ./target/release/kuromask
 
 # Optional: package macOS KuroMask.app + DMG
-./scripts/package_macos_app.sh target/release/kuromask v1.1.5 dist 1
+./scripts/package_macos_app.sh target/release/kuromask v1.3.3 dist 1
 
 # Optional: run headless local API + Web UI on 127.0.0.1:17980
 ./target/release/kuromask --headless
