@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent 调用指引" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
 </p>
 
 <p align="center">
@@ -192,9 +192,9 @@ cargo build --release
 
 ---
 
-## 开源协议
+## 许可协议
 
-[MIT](LICENSE)
+[PolyForm Noncommercial License 1.0.0](LICENSE)（禁止商用协议）—— 本项目仅供个人学习、研究、测试及非商业用途免费使用，**严禁任何形式的商业用途**（包括但不限于商业运营、打包转售、收费 SaaS/云托管或企业盈利性业务使用）。如需商业授权，请联系作者获取书面许可。
 
 ### 原生浏览器模式
 

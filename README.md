@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent Guide" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
 </p>
 
 <p align="center">
@@ -194,7 +194,7 @@ cargo build --release
 
 ## License
 
-[MIT](LICENSE)
+[PolyForm Noncommercial License 1.0.0](LICENSE) — Free for personal learning, research, and non-commercial use. **Commercial use (including resale, repackaging, paid SaaS/hosting, or commercial business deployment) is strictly prohibited** without a separate commercial license from the author.
 
 ### Native browser modes
 

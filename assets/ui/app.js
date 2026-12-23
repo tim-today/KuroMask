@@ -2194,7 +2194,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong style="font-size:18px;">KuroMask Studio</strong>
             <span class="pill pill-sm pill-info">v${esc(curVer)}</span>
-            <span class="pill pill-sm pill-neutral">MIT License</span>
+            <span class="pill pill-sm pill-neutral">Non-Commercial</span>
           </div>
           <div style="font-size:12px;color:var(--on-surface-variant);margin-top:4px;">
             ${esc(h.os || "")} / ${esc(h.arch || "")} · Local-First Multi-Fingerprint Browser Studio

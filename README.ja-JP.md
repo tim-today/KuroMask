@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent ガイド" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-918fa1" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
 </p>
 
 <p align="center">
@@ -185,7 +185,7 @@ cargo build --release
 
 ## ライセンス
 
-[MIT](LICENSE)
+[PolyForm Noncommercial License 1.0.0](LICENSE)（商用利用禁止）— 個人学習・研究・テストおよび非営利目的での利用に限り無償で利用できます。**あらゆる商用利用（再販、パッケージ販売、有償 SaaS / ホスティング、営利事業での利用など）は禁止**されています。商用ライセンスについては作者までお問い合わせください。
 
 ### ネイティブブラウザモード
 
