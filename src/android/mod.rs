@@ -55,27 +55,35 @@ pub extern "system" fn Java_com_kuromask_app_NativeBridge_startControlPlane(
                 app_cfg.listen_addr = "127.0.0.1:17980".to_string();
             }
             let bind_addr = app_cfg.listen_addr.clone();
-            let store = match Store::new(&data_path, adapter.clone()) {
+            let presets_dir = app_cfg.data_dir.join("presets");
+            let app_cfg_lock = Arc::new(RwLock::new(app_cfg));
+            let store = match Store::new(data_path.clone()) {
                 Ok(s) => Arc::new(s),
                 Err(_) => return,
             };
-            let app_cfg_lock = Arc::new(RwLock::new(app_cfg));
-            let ext_mgr = Arc::new(ExtensionManager::new(data_path.clone()));
+            let ext_mgr = match ExtensionManager::new(data_path.clone()) {
+                Ok(e) => Arc::new(e),
+                Err(_) => return,
+            };
+            let fp_reg = match Registry::new(Some(&presets_dir), Some(&data_path)) {
+                Ok(r) => Arc::new(r),
+                Err(_) => return,
+            };
             let rt_mgr = Arc::new(RuntimeManager::new(
                 app_cfg_lock.clone(),
                 adapter.clone(),
                 store.clone(),
-                ext_mgr.clone(),
+                ext_mgr,
             ));
             let state = AppState {
                 app_cfg: app_cfg_lock,
                 adapter,
                 store,
-                fp_reg: Arc::new(Registry::new(None)),
+                fp_reg,
                 rt_mgr,
-                auto_ctl: Arc::new(AutomationController::new(None)),
+                auto_ctl: Arc::new(AutomationController::new(Some(data_path))),
             };
-            let router = build_router(state, None);
+            let router = build_router(state);
             if let Ok(listener) = tokio::net::TcpListener::bind(&bind_addr).await {
                 let _ = axum::serve(listener, router).await;
             }
