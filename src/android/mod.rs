@@ -42,7 +42,7 @@ pub extern "system" fn Java_com_kuromask_app_NativeBridge_startControlPlane(
             Err(_) => return,
         };
         rt.block_on(async move {
-            let adapter = new_adapter();
+            let adapter: Arc<dyn crate::platform::PlatformAdapter> = Arc::from(new_adapter());
             let data_path = PathBuf::from(data_dir_str);
             let mut app_cfg = match load_or_init_app_config(&data_path) {
                 Ok(c) => c,

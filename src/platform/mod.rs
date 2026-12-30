@@ -2,7 +2,7 @@ pub mod locks;
 
 #[cfg(target_os = "macos")]
 mod darwin;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -41,7 +41,7 @@ pub fn new_adapter() -> Box<dyn PlatformAdapter> {
     {
         Box::new(windows::WindowsAdapter)
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         Box::new(linux::LinuxAdapter)
     }
