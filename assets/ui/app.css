@@ -1635,6 +1635,88 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 }
 
+/* Mobile / Android Phone Adaptation */
+@media (max-width: 720px) {
+  .topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .brand-subtitle,
+  .pill-local,
+  #btn-about-app {
+    display: none;
+  }
+  .brand-logo {
+    width: 30px;
+    height: 30px;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  .workspace-grid,
+  .workspace-grid.sidebar-open,
+  .workspace-grid.inspector-open,
+  .workspace-grid.sidebar-open.inspector-open {
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+  .workspace-grid:not(.sidebar-open) .sidebar {
+    display: none;
+  }
+  .workspace-grid.sidebar-open .sidebar {
+    position: fixed;
+    left: 0;
+    top: 52px;
+    bottom: 0;
+    width: 240px;
+    z-index: 40;
+    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.55);
+  }
+  .workspace-grid.inspector-open .inspector {
+    position: fixed;
+    inset: 52px 0 0 0;
+    width: 100vw;
+    z-index: 45;
+  }
+  .main-panel {
+    padding: 10px;
+    gap: 10px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+  .search-group {
+    min-width: 100%;
+    max-width: 100%;
+  }
+  .toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .btn,
+  .btn-sm {
+    min-height: 34px;
+  }
+  .modal {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    max-height: 92vh !important;
+  }
+  .modal-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* Kernel download progress card */
 .dl-progress-card {
   margin-top: 10px;

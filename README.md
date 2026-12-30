@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent Guide" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
@@ -38,7 +38,7 @@
 - **Native SSH Tunnel & One-Click Remote Proxy Wizard**: Pure-Rust SSH2 tunnel (password / PAM / OpenSSH & PEM keys, zero external `ssh` binary) plus a built-in **3-step SSH Remote Proxy Wizard** that detects existing proxies on the server for one-click reuse (preventing duplicates), scans verified free TCP ports, deploys **HTTPS (`http+tls`) or SOCKS5** proxies via GOST v3 (with `systemd` and Python fallback for SOCKS5 only), and supports one-click uninstall with firewall cleanup.
 - **Mandatory Pre-Launch Exit IP, Timezone & Geolocation Alignment**: Every launch automatically runs exit IP preflight first and waits for the live result to align timezone, geolocation, WebRTC IP, and locale before opening the browser — eliminating stale timezone/location mismatches.
 - **Batch Operations & Cross-Machine Portability**: Multi-select profiles for one-click **batch proxy configuration**, **batch delete** (safely stops running instances first), and **multi-profile bundle ZIP export/import** (migrating full configs, cookies, login states, and saved tab sessions to another machine). Also supports Cookie-Editor JSON / Netscape `cookies.txt`, built-in translation extension, and optional local-only automation (`Patchright` / `nodriver` / `Zendriver`, disabled by default).
-- **Clean Collapsible Multi-Language Desktop App & Auto Update Notice**: Native desktop app for macOS, Windows, and Linux with collapsible icon rail & on-demand fingerprint inspector, built-in **About** panel (project overview & GitHub links), automatic **GitHub Release update detection** right beside the top-left version badge, and live UI switching between **English**, **简体中文**, and **日本語**.
+- **Clean Collapsible Multi-Language Desktop App, Mobile Responsive UI & Android Support**: Native desktop app for macOS, Windows, and Linux with compact high-density profile list, collapsible icon rail & on-demand fingerprint inspector, plus **Android APK** support (`libkuromask.so` JNI control plane + isolated WebView containers + `VpnService` traffic routing) and mobile-adapted responsive layout. Includes **About** panel, automatic **GitHub Release update detection**, and live UI switching between **English**, **简体中文**, and **日本語**.
 
 ---
 
@@ -129,6 +129,7 @@ Verified live with KuroMask's default **C++ Fingerprint Kernel (`fingerprint-chr
 | **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | Native C++ Kernel · 0 `--load-extension` · 0 JS Hooks · Full `Intl`/WebGL/Canvas/Audio alignment |
 | **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | Verified via `windows-latest` MSVC CI & Release pipeline (pure `ring`, zero NASM) |
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | Verified via `ubuntu-latest` WebKitGTK CI & Release pipeline |
+| **Android** (`arm64-v8a` / `x64`) | **Auto APK CI** | `.apk` (`KuroMask-<ver>-android-universal.apk`) | Rust JNI Control Plane + Isolated WebView + `VpnService` + Mobile Responsive UI |
 
 > **Engine Modes**: With the recommended **C++ Fingerprint Kernel (`fingerprint-chromium`)**, KuroMask maps each profile's unique deterministic `fingerprint_seed`, target OS/version, CPU/RAM, timezone, and locale directly to native C++ CLI switches (`--fingerprint`, `--fingerprint-platform`, `--fingerprint-brand=Chrome`, `--fingerprint-hardware-concurrency`, `--fingerprint-device-memory`, `--disable-non-proxied-udp`) without injecting any extension or JS wrapper — eliminating prototype/stack-trace detection and keeping native TLS/HTTP2 fingerprints intact.
 
@@ -165,6 +166,7 @@ Pre-built desktop packages are available on the **[Releases](https://github.com/
 | **macOS** | Intel (`x86_64`) | `KuroMask-<ver>-macos-x64.dmg` / `.zip` |
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
+| **Android** | `arm64-v8a` / `x86_64` | `KuroMask-<ver>-android-universal.apk` |
 
 > **Requirements**: Uses the **C++ Fingerprint Kernel (`fingerprint-chromium`)** by default (one-click download with live progress bar inside **Settings**).  
 > **macOS Note**: For unsigned open-source builds, run `xattr -cr /Applications/KuroMask.app` once if Gatekeeper prompts on first launch.

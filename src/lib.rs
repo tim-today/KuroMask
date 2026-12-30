@@ -3,7 +3,10 @@ pub mod automation;
 pub mod config;
 pub mod extension;
 pub mod fingerprint;
+#[cfg(not(target_os = "android"))]
 pub mod gui;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod i18n;
 pub mod platform;
 pub mod proxy;

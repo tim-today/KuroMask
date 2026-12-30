@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent ガイド" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
@@ -38,7 +38,7 @@
 - **純 Rust SSH トンネル＆ワンクリック遠隔プロキシウィザード**: 外部 `ssh` 不要の純 Rust SSH2 トンネルに加え、**3 ステップ SSH プロキシウィザード**を内蔵。サーバー上の既存プロキシ自動検出・ワンクリック再利用（重複構築防止）、空き TCP ポート自動検出、**HTTPS (`http+tls`) / SOCKS5** プロキシの自動構築（GOST v3 + SOCKS5 のみ Python で代替可能 + `systemd`）とワンクリック削除に対応します。
 - **起動前の自動出口 IP 事前チェック＆タイムゾーン・位置情報整合**: 起動時に毎回自動で出口 IP チェックを実行し、最新の結果でタイムゾーン・位置情報・WebRTC IP・言語を整合してからブラウザを起動します（古い設定の残留による不一致を防止）。
 - **一括操作＆別マシンへの完全移行**: 複数選択による**プロキシ一括設定**・**一括削除**（起動中環境を自動停止後に削除）・**一括バンドル ZIP 出力・復元**（設定・Cookie・ログイン状態・保存タブごと移行可能）に対応。内蔵翻訳拡張やオンデマンド自動化（`Patchright` / `nodriver` / `Zendriver`、デフォルト無効）も備えています。
-- **省スペース折りたたみ式・多言語デスクトップアプリ＆自動更新通知**: 左アイコンレールと右オンデマンド検査パネルを折りたたみ可能。ソフトウェア概要・GitHub リンクを備えた **概要 (About)** モーダルと、左上バージョン横での **GitHub 最新リリース自動検知・更新通知** に対応し、**English**・**简体中文**・**日本語** をリアルタイム切替できます。
+- **高密度デスクトップ UI・モバイル最適化＆Android 版対応**: macOS / Windows / Linux に加え、**Android APK**（Rust JNI 制御面 + 分離 WebView コンテナ + `VpnService`）とスマホ向けレスポンシブ UI に対応。省スペース折りたたみ式サイドバー・**概要 (About)** モーダル・**GitHub 最新リリース自動検知**を備え、**English**・**简体中文**・**日本語** をリアルタイム切替できます。
 
 ---
 
@@ -129,6 +129,7 @@ KuroMask デフォルトの **C++ 指紋カーネル（`fingerprint-chromium`）
 | **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | ネイティブ C++ カーネル · ゼロ拡張 · ゼロ JS フック · `Intl`/WebGL/Canvas/Audio 完全整合 |
 | **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC ビルド＆テスト合格 |
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK ビルド＆テスト合格 |
+| **Android** (`arm64-v8a` / `x64`) | **自動 APK ビルド** | `.apk` (`KuroMask-<ver>-android-universal.apk`) | Rust JNI 制御面 + 分離 WebView + `VpnService` + モバイル最適化 UI |
 
 > **エンジンモード**: 推奨の **C++ 指紋カーネル（`fingerprint-chromium`）** では、各プロファイル固有の `fingerprint_seed`・対象 OS/バージョン・CPU/メモリ・タイムゾーン・言語を C++ ネイティブ起動オプション（`--fingerprint` / `--fingerprint-platform` / `--fingerprint-brand=Chrome` 等）へ直接マッピング。拡張機能や JS ラッパーを一切注入しないため、プロトタイプ検出・スタックトレース検出・バージョン不整合（Version Lie）を根本的に排除します。
 
@@ -165,6 +166,7 @@ curl -s -X POST http://127.0.0.1:17980/api/v1/profiles/<profile_id>/start -H 'Co
 | **macOS** | Intel (`x86_64`) | `KuroMask-<ver>-macos-x64.dmg` / `.zip` |
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
+| **Android** | `arm64-v8a` / `x86_64` | `KuroMask-<ver>-android-universal.apk` |
 
 > **動作要件**: デフォルト推奨の **C++ 指紋カーネル（`fingerprint-chromium`）**（設定画面から進捗バー付きでワンクリック導入可能）。  
 > **macOS 補足**: 初回起動時に Gatekeeper の警告が出た場合は `xattr -cr /Applications/KuroMask.app` を実行してください。

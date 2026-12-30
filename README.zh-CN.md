@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml"><img src="https://github.com/tim-today/KuroMask/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
   <a href="https://github.com/tim-today/KuroMask/releases"><img src="https://img.shields.io/github/v/release/tim-today/KuroMask?color=6960fc&label=Release" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-38bdf8" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-38bdf8" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E-10b981" alt="i18n" />
   <a href="AGENTS.md"><img src="https://img.shields.io/badge/AI%20Agents-AGENTS.md-8b5cf6" alt="AI Agent 调用指引" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-%E7%A6%81%E6%AD%A2%E5%95%86%E7%94%A8-f59e0b" alt="PolyForm Noncommercial 1.0.0" /></a>
@@ -38,7 +38,7 @@
 - **内置纯 Rust SSH 隧道与一键远端代理向导**：内置 `russh` SSH2 隧道（支持密码 / PAM / OpenSSH 与 PEM 私钥，零外部 `ssh` 依赖），并配备 **3 步 SSH 远端代理向导**——自动检测服务器已有代理并一键复用（防重复创建）、自动探测远端空闲端口、一键部署 **HTTPS (`http+tls`) 或 SOCKS5** 代理（GOST v3 + 仅 SOCKS5 支持 Python 兜底 + `systemd` 守护），并支持单端口/全量一键卸载与防火墙规则回收。
 - **启动前强制自动预检出口 IP、时区与地理位置**：每次启动环境自动先运行出口 IP 预检，拿到实时结果并对齐时区、经纬度、WebRTC IP 与语言后再拉起浏览器，彻底避免残留旧时区/旧位置引发的指纹不一致。
 - **多选批量操作与跨机完整迁移**：支持多选环境一键**批量配置网络代理**、**批量删除**（先自动停止运行中实例再清理）及**批量打包导出跨机迁移 Bundle ZIP**（完整保留指纹配置、代理、Cookies、登录态与已保存标签页，另一台电脑导入即可继续使用）；内置翻译扩展与按需开启的本地自动化（`Patchright` / `nodriver` / `Zendriver`，默认关闭）。
-- **极简双侧可收起多语言桌面应用与自动版本检测**：支持 macOS、Windows、Linux 原生运行，左侧默认极简图标栏、右侧按需展开指纹检视器；内置 **关于（About）** 窗口展示软件简介与 GitHub 开源链接，并在左上角版本号旁自动检测 GitHub 最新 Release（发现新版本一键直达升级），支持 **English**、**简体中文**、**日本語** 实时切换。
+- **紧凑高密度双侧可收起多语言桌面端 & Android 手机版支持**：支持 macOS、Windows、Linux 原生运行，紧凑高密度环境列表一屏展示更多环境，左侧默认极简图标栏、右侧按需展开指纹检视器；新增 **Android APK**（Rust JNI 控制面 + 独立存储隔离容器 + `VpnService` 流量接管）与手机端响应式界面适配；内置 **关于（About）** 窗口与左上角自动更新检测，支持 **English**、**简体中文**、**日本語** 实时切换。
 
 ---
 
@@ -129,6 +129,7 @@
 | **macOS** (`arm64` / `x64`) | **18 / 18 (100%)** | `.dmg` + `.zip` (`KuroMask.app`) | 原生 C++ 指纹内核 · 零 `--load-extension` · 零 JS Hook · `Intl`/WebGL/Canvas/Audio 全维度一致 |
 | **Windows** (`x64`) | **18 / 18 (100%)** | `.zip` (`KuroMask.exe`) | `windows-latest` MSVC 全量编译与测试通过（纯 `ring` 密码库，零外部依赖） |
 | **Linux** (`x64`) | **18 / 18 (100%)** | `.tar.gz` (`kuromask`) | `ubuntu-latest` WebKitGTK 全量编译与测试通过 |
+| **Android** (`arm64-v8a` / `x64`) | **自动 APK 构建** | `.apk` (`KuroMask-<ver>-android-universal.apk`) | Rust JNI 控制面 + 独立 WebView 容器 + `VpnService` + 手机端响应式 UI |
 
 > **内核防关联机制**：在推荐的 **C++ 指纹内核（`fingerprint-chromium`）** 模式下，KuroMask 将每个环境全局唯一的确定性 `fingerprint_seed`、目标系统/版本、CPU 核心、内存、时区与语言直接映射为 C++ 原生启动参数（`--fingerprint`、`--fingerprint-platform`、`--fingerprint-brand=Chrome`、`--fingerprint-hardware-concurrency`、`--fingerprint-device-memory`、`--disable-non-proxied-udp`），全程不加载任何注入扩展、不改写 JS 原型链，彻底杜绝 Google 登录拦截、原型探测与 `Version Lie` 风险。
 
@@ -165,6 +166,7 @@ curl -s -X POST http://127.0.0.1:17980/api/v1/profiles/<profile_id>/start -H 'Co
 | **macOS** | Intel (`x86_64`) | `KuroMask-<ver>-macos-x64.dmg` / `.zip` |
 | **Windows** | `x86_64` | `KuroMask-<ver>-windows-x64.zip` |
 | **Linux** | `x86_64` | `KuroMask-<ver>-linux-x64.tar.gz` |
+| **Android** | `arm64-v8a` / `x86_64` | `KuroMask-<ver>-android-universal.apk` |
 
 > **运行依赖**：默认首选 **C++ 指纹内核（`fingerprint-chromium`）**（可在应用「设置」中一键高速下载安装并实时查看进度条）。  
 > **macOS 提示**：开源未签名包首次打开如提示安全拦截，执行一次 `xattr -cr /Applications/KuroMask.app` 即可。
