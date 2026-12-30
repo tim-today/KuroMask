@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 use std::sync::{OnceLock, RwLock};
 use std::time::{Duration, Instant};
@@ -369,6 +370,8 @@ pub fn detect_system_branded_chrome() -> Option<PathBuf> {
         "/usr/bin/google-chrome",
         "/opt/google/chrome/chrome",
     ];
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    let candidates: [&str; 0] = [];
     for c in candidates {
         let p = PathBuf::from(c);
         if p.is_file() {
@@ -1427,6 +1430,13 @@ fn install_downloaded_fp_archive(archive_path: &Path, target_root: &Path) -> Res
             return Err(anyhow!("tar -xJf failed with status {}", st));
         }
         Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = (archive_path, target_root);
+        Err(anyhow!(
+            "Desktop fingerprint-chromium archive install is not supported on this platform"
+        ))
     }
 }
 
