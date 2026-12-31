@@ -25,12 +25,8 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact_name: macos-arm64
-            kind: macos
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            artifact_name: macos-x64
+            target: aarch64-apple-darwin,x86_64-apple-darwin
+            artifact_name: macos-all
             kind: macos
           - os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -78,30 +74,42 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build Release Binary (macOS / Linux)
-        if: matrix.kind != 'windows'
-        env:
-          CMAKE_OSX_ARCHITECTURES: ${{ matrix.target == 'x86_64-apple-darwin' && 'x86_64' || 'arm64' }}
-        run: cargo build --release --target ${{ matrix.target }}
-
-      - name: Build Release Binary (Windows GUI .exe)
-        if: matrix.kind == 'windows'
-        run: cargo build --release --target ${{ matrix.target }}
-
-      - name: Package macOS KuroMask.app (.dmg & .zip)
+      - name: Build & Package macOS (arm64 & x64)
         if: matrix.kind == 'macos'
         shell: bash
         run: |
           mkdir -p release-assets
           chmod +x scripts/package_macos_app.sh
+
+          CMAKE_OSX_ARCHITECTURES=arm64 cargo build --release --target aarch64-apple-darwin
+          rm -rf dist
           ./scripts/package_macos_app.sh \
-            "target/${{ matrix.target }}/release/kuromask" \
+            "target/aarch64-apple-darwin/release/kuromask" \
             "${{ steps.meta.outputs.tag }}" \
             "dist" \
             "1"
           mv "dist/KuroMask-${{ steps.meta.outputs.tag }}-macos.dmg" \
-             "release-assets/KuroMask-${{ steps.meta.outputs.tag }}-${{ matrix.artifact_name }}.dmg"
-          (cd dist && zip -qry "../release-assets/KuroMask-${{ steps.meta.outputs.tag }}-${{ matrix.artifact_name }}.zip" "KuroMask.app")
+             "release-assets/KuroMask-${{ steps.meta.outputs.tag }}-macos-arm64.dmg"
+          (cd dist && zip -qry "../release-assets/KuroMask-${{ steps.meta.outputs.tag }}-macos-arm64.zip" "KuroMask.app")
+
+          CMAKE_OSX_ARCHITECTURES=x86_64 cargo build --release --target x86_64-apple-darwin
+          rm -rf dist
+          ./scripts/package_macos_app.sh \
+            "target/x86_64-apple-darwin/release/kuromask" \
+            "${{ steps.meta.outputs.tag }}" \
+            "dist" \
+            "1"
+          mv "dist/KuroMask-${{ steps.meta.outputs.tag }}-macos.dmg" \
+             "release-assets/KuroMask-${{ steps.meta.outputs.tag }}-macos-x64.dmg"
+          (cd dist && zip -qry "../release-assets/KuroMask-${{ steps.meta.outputs.tag }}-macos-x64.zip" "KuroMask.app")
+
+      - name: Build Release Binary (Linux)
+        if: matrix.kind == 'linux'
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Build Release Binary (Windows GUI .exe)
+        if: matrix.kind == 'windows'
+        run: cargo build --release --target ${{ matrix.target }}
 
       - name: Package Windows KuroMask.exe (.zip)
         if: matrix.kind == 'windows'
