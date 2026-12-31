@@ -12,7 +12,14 @@ pub struct LinuxAdapter;
 
 impl PlatformAdapter for LinuxAdapter {
     fn os_name(&self) -> &'static str {
-        "linux"
+        #[cfg(target_os = "android")]
+        {
+            "android"
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            "linux"
+        }
     }
 
     fn arch_name(&self) -> &'static str {

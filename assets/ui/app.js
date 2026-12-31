@@ -724,7 +724,11 @@
     const btn = $("btn-chromium-status");
     const dot = $("dot-chromium-status");
     const txt = $("txt-chromium-status");
-    if (h.chromium_detected && h.browser_engine_kind === "fingerprint_chromium") {
+    if (h.browser_engine_kind === "android_webview" || typeof window.KuroMaskAndroid !== "undefined") {
+      btn.className = "pill pill-success";
+      dot.className = "dot dot-success";
+      txt.textContent = "Android Built-in";
+    } else if (h.chromium_detected && h.browser_engine_kind === "fingerprint_chromium") {
       btn.className = "pill pill-success";
       dot.className = "dot dot-success";
       txt.textContent = t("status_chromium_fp_cpp");
@@ -1140,8 +1144,19 @@
       });
       const pf = st.preflight;
       const pfInfo = pf && pf.exit_ip ? ` · ${pf.exit_ip} (${pf.timezone || pf.country_code || ""})` : "";
-      toast(`${name} launched (PID ${st.pid || 0}${pfInfo})`, false);
-      await refreshData(true);
+      if (window.KuroMaskAndroid && typeof window.KuroMaskAndroid.openIsolatedBrowser === "function") {
+        const found = state.profiles.find((x) => x.profile.profile_id === id);
+        const prof = found ? found.profile : null;
+        const ua = (prof && prof.os_and_ua && prof.os_and_ua.user_agent) || "";
+        const acceptLang = (prof && prof.network_and_proxy && prof.network_and_proxy.locale_and_timezone && prof.network_and_proxy.locale_and_timezone.accept_language) || "";
+        const bridge = st.proxy_bridge_addr || "";
+        toast(`${name} ready${pfInfo}`, false);
+        await refreshData(true);
+        window.KuroMaskAndroid.openIsolatedBrowser(id, name, ua, "https://pixelscan.net", bridge, acceptLang);
+      } else {
+        toast(`${name} launched (PID ${st.pid || 0}${pfInfo})`, false);
+        await refreshData(true);
+      }
     } catch (e) {
       if (e.data && e.data.status && e.data.status.validation) {
         openAuditModal(`Launch Blocked — ${name}`, e.data.status.validation);
@@ -2272,6 +2287,31 @@
       cfg = await api("/api/v1/settings");
     } catch (e) {
       toast(e.message, true);
+      return;
+    }
+    const isAndroid = cfg.os === "android" || typeof window.KuroMaskAndroid !== "undefined";
+    if (isAndroid) {
+      const aBody = `
+        <div class="info-box">
+          <div class="info-box-line"><strong>Data Dir:</strong> <span class="selectable">${esc(cfg.data_dir)}</span></div>
+          <div class="info-box-line"><strong>L1 Loopback API:</strong> <span class="selectable">http://${esc(cfg.listen_addr)}</span></div>
+          <div class="info-box-line"><strong>Host OS:</strong> Android / ${esc(cfg.arch)}</div>
+        </div>
+        <div class="issue-card" style="border-color:rgba(52,211,153,0.5);background:rgba(16,185,129,0.12);">
+          <div class="issue-head text-success">✓ Android Built-in Isolated Engine Active</div>
+          <div style="font-size:12px;color:var(--on-surface);line-height:1.55;">
+            Android edition uses the built-in isolated WebView container paired with KuroMask's Rust Zero-MITM Local Proxy Bridge (HTTP / HTTPS / SOCKS5 / SSH). No desktop Chromium kernel download is required — create a profile and tap Launch directly.
+          </div>
+        </div>
+      `;
+      const aFooter = `
+        <div></div>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-primary" id="m-cancel">${esc(t("btn_close") || "Close")}</button>
+        </div>
+      `;
+      openModal(t("modal_settings_title"), "modal-md", aBody, aFooter);
+      $("m-cancel").addEventListener("click", closeModal);
       return;
     }
     const body = `

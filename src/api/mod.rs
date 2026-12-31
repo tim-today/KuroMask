@@ -1265,47 +1265,72 @@ async fn handle_check_update(Query(q): Query<HashMap<String, String>>) -> impl I
 
 async fn handle_health(State(st): State<AppState>) -> impl IntoResponse {
     let cfg = st.app_cfg.read().unwrap().clone();
-    let chromium = st.rt_mgr.resolve_chromium_path();
-    let engine_kind = chromium
-        .as_ref()
-        .ok()
-        .map(|p| crate::runtime::chromium_dl::classify_browser_engine_with_data_dir(&cfg.data_dir, p));
-    let is_branded = matches!(
-        engine_kind,
-        Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
-    );
-    let is_fp_chromium = matches!(
-        engine_kind,
-        Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
-    );
-    let active_kernel_ver = chromium
-        .as_ref()
-        .ok()
-        .and_then(|p| crate::runtime::chromium_dl::detect_kernel_version_for_path(&cfg.data_dir, p))
-        .unwrap_or_default();
-    let installed_fp_count = crate::runtime::chromium_dl::list_fp_kernels(&cfg.data_dir)
-        .into_iter()
-        .filter(|k| k.installed)
-        .count();
-    Json(json!({
-        "status": "ok",
-        "version": env!("CARGO_PKG_VERSION"),
-        "os": st.adapter.os_name(),
-        "arch": st.adapter.arch_name(),
-        "listen_addr": cfg.listen_addr,
-        "data_dir": cfg.data_dir,
-        "locale": cfg.locale,
-        "host_cjk_fonts": st.adapter.host_cjk_fallback_fonts(),
-        "chromium_detected": chromium.is_ok(),
-        "chromium_is_branded_chrome": is_branded,
-        "chromium_is_fp_chromium": is_fp_chromium,
-        "browser_engine_kind": engine_kind.map(|k| k.as_str()).unwrap_or("none"),
-        "active_kernel_version": active_kernel_ver,
-        "installed_fp_kernels_count": installed_fp_count,
-        "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
-        "chromium_path": chromium.map(|p| p.display().to_string()).unwrap_or_default(),
-        "running_count": st.rt_mgr.running_count(),
-    }))
+    #[cfg(target_os = "android")]
+    {
+        return Json(json!({
+            "status": "ok",
+            "version": env!("CARGO_PKG_VERSION"),
+            "os": st.adapter.os_name(),
+            "arch": st.adapter.arch_name(),
+            "listen_addr": cfg.listen_addr,
+            "data_dir": cfg.data_dir,
+            "locale": cfg.locale,
+            "host_cjk_fonts": st.adapter.host_cjk_fallback_fonts(),
+            "chromium_detected": true,
+            "chromium_is_branded_chrome": false,
+            "chromium_is_fp_chromium": false,
+            "browser_engine_kind": "android_webview",
+            "active_kernel_version": "Android Built-in",
+            "installed_fp_kernels_count": 1,
+            "chromium_supports_fp_ext": false,
+            "chromium_path": "Android Built-in WebView",
+            "running_count": st.rt_mgr.running_count(),
+        }));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let chromium = st.rt_mgr.resolve_chromium_path();
+        let engine_kind = chromium
+            .as_ref()
+            .ok()
+            .map(|p| crate::runtime::chromium_dl::classify_browser_engine_with_data_dir(&cfg.data_dir, p));
+        let is_branded = matches!(
+            engine_kind,
+            Some(crate::runtime::chromium_dl::BrowserEngineKind::BrandedGoogleChrome)
+        );
+        let is_fp_chromium = matches!(
+            engine_kind,
+            Some(crate::runtime::chromium_dl::BrowserEngineKind::FingerprintChromium)
+        );
+        let active_kernel_ver = chromium
+            .as_ref()
+            .ok()
+            .and_then(|p| crate::runtime::chromium_dl::detect_kernel_version_for_path(&cfg.data_dir, p))
+            .unwrap_or_default();
+        let installed_fp_count = crate::runtime::chromium_dl::list_fp_kernels(&cfg.data_dir)
+            .into_iter()
+            .filter(|k| k.installed)
+            .count();
+        Json(json!({
+            "status": "ok",
+            "version": env!("CARGO_PKG_VERSION"),
+            "os": st.adapter.os_name(),
+            "arch": st.adapter.arch_name(),
+            "listen_addr": cfg.listen_addr,
+            "data_dir": cfg.data_dir,
+            "locale": cfg.locale,
+            "host_cjk_fonts": st.adapter.host_cjk_fallback_fonts(),
+            "chromium_detected": chromium.is_ok(),
+            "chromium_is_branded_chrome": is_branded,
+            "chromium_is_fp_chromium": is_fp_chromium,
+            "browser_engine_kind": engine_kind.map(|k| k.as_str()).unwrap_or("none"),
+            "active_kernel_version": active_kernel_ver,
+            "installed_fp_kernels_count": installed_fp_count,
+            "chromium_supports_fp_ext": chromium.is_ok() && !is_branded,
+            "chromium_path": chromium.map(|p| p.display().to_string()).unwrap_or_default(),
+            "running_count": st.rt_mgr.running_count(),
+        }))
+    }
 }
 
 async fn handle_presets(State(st): State<AppState>) -> impl IntoResponse {

@@ -58,12 +58,21 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidHostBridge {
         @JavascriptInterface
-        fun openIsolatedBrowser(profileId: String, profileName: String, userAgent: String, startUrl: String) {
+        fun openIsolatedBrowser(
+            profileId: String,
+            profileName: String,
+            userAgent: String,
+            startUrl: String,
+            proxyBridgeAddr: String,
+            acceptLanguage: String
+        ) {
             val intent = Intent(this@MainActivity, BrowserActivity::class.java).apply {
                 putExtra("profile_id", profileId)
                 putExtra("profile_name", profileName)
                 putExtra("user_agent", userAgent)
                 putExtra("start_url", startUrl)
+                putExtra("proxy_bridge_addr", proxyBridgeAddr)
+                putExtra("accept_language", acceptLanguage)
             }
             startActivity(intent)
         }

@@ -62,7 +62,7 @@ pub struct SessionStatus {
 
 struct RunningSession {
     status: SessionStatus,
-    handle: Box<dyn ProcessHandle>,
+    handle: Option<Box<dyn ProcessHandle>>,
     bridge: Option<ProxyBridge>,
 }
 
@@ -160,6 +160,7 @@ impl RuntimeManager {
         Ok((bin, kind, ver))
     }
 
+    #[allow(unreachable_code)]
     pub async fn start(
         &self,
         profile_id: &str,
@@ -186,6 +187,82 @@ impl RuntimeManager {
             .store
             .get(profile_id)
             .map_err(|e| (e.to_string(), None))?;
+
+        #[cfg(target_os = "android")]
+        {
+            let px = &mut cfg.network_and_proxy.proxy;
+            if px.enabled {
+                px.local_bridge_enabled = true;
+            }
+            let mut preflight_res = None;
+            if !opts.skip_preflight {
+                let (default_eps, timeout_sec) = {
+                    let ac = self.app_cfg.read().unwrap();
+                    (ac.probe_endpoints.clone(), ac.preflight_timeout_sec)
+                };
+                let eps = if cfg.network_and_proxy.ip_preflight.probe_endpoints.is_empty() {
+                    default_eps
+                } else {
+                    cfg.network_and_proxy.ip_preflight.probe_endpoints.clone()
+                };
+                let effective_timeout = timeout_sec.max(6);
+                if let Ok(mut res) =
+                    run_preflight(&cfg.network_and_proxy.proxy, &eps, effective_timeout).await
+                {
+                    apply_preflight_to_profile(&mut cfg, &mut res);
+                    if let Ok(updated) = self.store.update(&cfg) {
+                        cfg = updated;
+                    }
+                    preflight_res = Some(res);
+                }
+            }
+            let mut bridge: Option<ProxyBridge> = None;
+            let mut bridge_addr = String::new();
+            if cfg.network_and_proxy.proxy.enabled && cfg.network_and_proxy.proxy.protocol != "direct" {
+                let b = ProxyBridge::start(cfg.network_and_proxy.proxy.clone())
+                    .await
+                    .map_err(|e| (format!("Start local proxy bridge failed: {}", e), None))?;
+                bridge_addr = b.addr_string();
+                bridge = Some(b);
+            }
+            let status = SessionStatus {
+                profile_id: profile_id.to_string(),
+                running: true,
+                starting: false,
+                pid: Some(std::process::id()),
+                started_at: Local::now().to_rfc3339(),
+                proxy_bridge_addr: bridge_addr,
+                launch_proxy: if cfg.network_and_proxy.proxy.enabled {
+                    format!(
+                        "{}://{}:{}",
+                        cfg.network_and_proxy.proxy.protocol,
+                        cfg.network_and_proxy.proxy.host,
+                        cfg.network_and_proxy.proxy.port
+                    )
+                } else {
+                    "direct".into()
+                },
+                launch_storage: "android_webview_isolated".into(),
+                launch_engine: "android_webview".into(),
+                launch_kernel_version: "Android Built-in".into(),
+                automation_mode: false,
+                automation_engine: String::new(),
+                cdp_port: None,
+                cdp_endpoint: String::new(),
+                cleaned_locks: Vec::new(),
+                preflight: preflight_res,
+                validation: None,
+            };
+            self.sessions.write().unwrap().insert(
+                profile_id.to_string(),
+                RunningSession {
+                    status: status.clone(),
+                    handle: None,
+                    bridge,
+                },
+            );
+            return Ok(status);
+        }
 
         let native = cfg.browser_mode.is_native();
         let (chromium_bin, engine_kind, launch_kernel_version) = self
@@ -425,7 +502,7 @@ impl RuntimeManager {
             profile_id.to_string(),
             RunningSession {
                 status: status.clone(),
-                handle,
+                handle: Some(handle),
                 bridge,
             },
         );
@@ -452,7 +529,9 @@ impl RuntimeManager {
         let Some(mut sess) = sess_opt else {
             return Err(anyhow!("profile is not running"));
         };
-        let _ = sess.handle.terminate(Duration::from_secs(3));
+        if let Some(h) = sess.handle.as_ref() {
+            let _ = h.terminate(Duration::from_secs(3));
+        }
         if let Some(mut b) = sess.bridge.take() {
             b.stop();
         }
@@ -465,7 +544,9 @@ impl RuntimeManager {
             map.drain().map(|(_, v)| v).collect()
         };
         for mut sess in drained {
-            let _ = sess.handle.terminate(Duration::from_secs(2));
+            if let Some(h) = sess.handle.as_ref() {
+                let _ = h.terminate(Duration::from_secs(2));
+            }
             if let Some(mut b) = sess.bridge.take() {
                 b.stop();
             }
