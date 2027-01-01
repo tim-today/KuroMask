@@ -30,6 +30,19 @@
       about_update_go: "Go to GitHub Release ↗",
       about_check_failed: "Unable to reach GitHub Releases right now",
       badge_update_prefix: "Update",
+      upd_hot_btn: "Hot Update & Restart",
+      upd_updating: "Updating...",
+      upd_retry: "Retry Hot Update",
+      upd_modal_title: "Update Available",
+      upd_notes_title: "Release Notes",
+      upd_stage_downloading: "Downloading update package...",
+      upd_stage_verifying: "Verifying SHA-256 checksum...",
+      upd_stage_extracting: "Extracting & preparing hot swap...",
+      upd_stage_restarting: "Applying update & restarting KuroMask...",
+      upd_stage_preparing: "Preparing update...",
+      upd_stage_reloading: "Restarting with new version...",
+      upd_toast_avail: "New version available — click \"↑ Update\" to upgrade",
+      upd_toast_restarting: "Update installed! Restarting KuroMask...",
       sidebar_quick_switch: "Quick Switch",
       sidebar_all_profiles: "All Profiles",
       sidebar_running_only: "Running Only",
@@ -221,6 +234,19 @@
       about_update_go: "前往 GitHub 下载更新 ↗",
       about_check_failed: "暂无法连接 GitHub 检查最新版本",
       badge_update_prefix: "有新版本",
+      upd_hot_btn: "立即热更新并重启",
+      upd_updating: "正在更新...",
+      upd_retry: "重试热更新",
+      upd_modal_title: "发现可用更新",
+      upd_notes_title: "更新说明",
+      upd_stage_downloading: "正在下载更新包...",
+      upd_stage_verifying: "正在校验 SHA-256 完整性...",
+      upd_stage_extracting: "正在解压并准备热替换...",
+      upd_stage_restarting: "正在应用更新并重启 KuroMask...",
+      upd_stage_preparing: "正在准备更新...",
+      upd_stage_reloading: "正在重启新版本...",
+      upd_toast_avail: "发现新版本可升级，点击顶部「↑ 有新版本」立即更新",
+      upd_toast_restarting: "热更新已就绪，正在重启 KuroMask...",
       sidebar_quick_switch: "快速切换",
       sidebar_all_profiles: "全部环境",
       sidebar_running_only: "仅看运行中",
@@ -412,6 +438,19 @@
       about_update_go: "GitHub リリースへ移動 ↗",
       about_check_failed: "GitHub への接続に失敗しました",
       badge_update_prefix: "更新あり",
+      upd_hot_btn: "今すぐホットアップデート＆再起動",
+      upd_updating: "アップデート中...",
+      upd_retry: "再試行",
+      upd_modal_title: "アップデートが利用可能",
+      upd_notes_title: "リリースノート",
+      upd_stage_downloading: "アップデートパッケージをダウンロード中...",
+      upd_stage_verifying: "SHA-256 チェックサムを検証中...",
+      upd_stage_extracting: "展開およびホットスワップを準備中...",
+      upd_stage_restarting: "更新を適用して KuroMask を再起動中...",
+      upd_stage_preparing: "アップデートを準備中...",
+      upd_stage_reloading: "新バージョンで再起動中...",
+      upd_toast_avail: "新しいバージョンが利用可能です。上部の「↑ 更新あり」から更新できます",
+      upd_toast_restarting: "更新を適用しました。KuroMask を再起動します...",
       sidebar_quick_switch: "クイック切替",
       sidebar_all_profiles: "すべて",
       sidebar_running_only: "起動中のみ",
@@ -2174,7 +2213,7 @@
       renderUpdateBadge();
       if (!force && info.has_update && info.latest_version && updatePromptedVersion !== info.latest_version) {
         updatePromptedVersion = info.latest_version;
-        toast(`New version v${info.latest_version} available — click "↑ Update" to upgrade`, false);
+        toast(`${t("upd_toast_avail")} (v${info.latest_version})`, false);
       }
       return info;
     } catch (_) {
@@ -2202,14 +2241,14 @@
       </div>
 
       <div class="info-box">
-        <div class="info-box-title">Release Notes</div>
+        <div class="info-box-title">${esc(t("upd_notes_title"))}</div>
         <pre style="margin:0;white-space:pre-wrap;font-family:var(--font-sans);font-size:12px;color:var(--on-surface-variant);max-height:180px;overflow:auto;">${esc(notes)}</pre>
         ${u.sha256 ? `<div class="info-box-mono selectable" style="margin-top:6px;">SHA-256: ${esc(u.sha256)}</div>` : ""}
       </div>
 
       <div id="upd-progress-card" class="dl-progress-card hidden">
         <div class="dl-progress-head">
-          <span id="upd-progress-title" class="dl-progress-title">Downloading update...</span>
+          <span id="upd-progress-title" class="dl-progress-title">${esc(t("upd_stage_downloading"))}</span>
           <span id="upd-progress-pct" class="dl-progress-pct">0%</span>
         </div>
         <div class="dl-progress-track">
@@ -2231,13 +2270,13 @@
         <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_close"))}</button>
         ${
           isDesktopHot
-            ? `<button type="button" class="btn btn-primary" id="upd-install-now">Hot Update &amp; Restart</button>`
+            ? `<button type="button" class="btn btn-primary" id="upd-install-now">${esc(t("upd_hot_btn"))}</button>`
             : ""
         }
       </div>
     `;
 
-    openModal(`Update Available — v${u.latest_version}`, "modal-md", body, footer);
+    openModal(`${t("upd_modal_title")} — v${u.latest_version}`, "modal-md", body, footer);
     $("m-cancel").addEventListener("click", closeModal);
     $("upd-open-web").addEventListener("click", () => {
       openExternalUrl(u.release_url || "https://github.com/tim-today/KuroMask/releases");
@@ -2247,7 +2286,7 @@
     if (installBtn) {
       installBtn.addEventListener("click", async () => {
         installBtn.disabled = true;
-        installBtn.textContent = "Updating...";
+        installBtn.textContent = t("upd_updating");
         const card = $("upd-progress-card");
         card.classList.remove("hidden");
 
@@ -2260,13 +2299,13 @@
             $("upd-progress-pct").textContent = `${pct.toFixed(0)}%`;
             $("upd-progress-fill").style.width = `${pct}%`;
             const stageMap = {
-              downloading: "Downloading update package...",
-              verifying: "Verifying SHA-256 checksum...",
-              extracting: "Extracting & preparing hot swap...",
-              restarting: "Applying update & restarting KuroMask...",
-              error: `Update failed: ${p.error || "unknown error"}`,
+              downloading: t("upd_stage_downloading"),
+              verifying: t("upd_stage_verifying"),
+              extracting: t("upd_stage_extracting"),
+              restarting: t("upd_stage_restarting"),
+              error: p.error || "Update failed",
             };
-            $("upd-progress-title").textContent = stageMap[p.stage] || "Preparing update...";
+            $("upd-progress-title").textContent = stageMap[p.stage] || t("upd_stage_preparing");
             $("upd-progress-bytes").textContent = p.total_bytes
               ? `${fmtB(p.downloaded_bytes)} / ${fmtB(p.total_bytes)}`
               : fmtB(p.downloaded_bytes);
@@ -2289,15 +2328,15 @@
           clearInterval(pollTimer);
           $("upd-progress-pct").textContent = "100%";
           $("upd-progress-fill").style.width = "100%";
-          $("upd-progress-title").textContent = "Restarting with new version...";
-          toast("Update installed! Restarting KuroMask...", false);
+          $("upd-progress-title").textContent = t("upd_stage_reloading");
+          toast(t("upd_toast_restarting"), false);
           setTimeout(() => {
             window.location.reload();
           }, 2600);
         } catch (e) {
           clearInterval(pollTimer);
           installBtn.disabled = false;
-          installBtn.textContent = "Retry Hot Update";
+          installBtn.textContent = t("upd_retry");
           toast(e.message, true);
         }
       });
@@ -2324,7 +2363,7 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 ${
                   u.hot_update_supported && u.download_url
-                    ? `<button type="button" class="btn btn-sm btn-primary" id="about-hot-update">Hot Update &amp; Restart</button>`
+                    ? `<button type="button" class="btn btn-sm btn-primary" id="about-hot-update">${esc(t("upd_hot_btn"))}</button>`
                     : ""
                 }
                 <button type="button" class="btn btn-sm btn-secondary" id="about-go-release">${esc(t("about_update_go"))}</button>
