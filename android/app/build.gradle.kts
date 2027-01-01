@@ -11,8 +11,8 @@ android {
         applicationId = "com.kuromask.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 143
-        versionName = "1.4.3"
+        versionCode = 144
+        versionName = "1.4.4"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

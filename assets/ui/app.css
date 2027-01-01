@@ -795,9 +795,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     grid-template-columns: 1fr;
   }
 }
-  min-height: 0;
-  overflow-y: auto;
-}
 
 /* 4-Card KPI Strip */
 .kpi-grid {
@@ -1253,8 +1250,8 @@ dialog.modal-dialog.modal-md { width: min(640px, calc(100vw - 32px)); max-width:
 .modal-body {
   padding: 18px 20px;
   overflow-y: auto;
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  max-height: calc(88vh - 126px);
   display: flex;
   flex-direction: column;
   gap: 14px;
