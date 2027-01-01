@@ -25,6 +25,8 @@ class MainActivity : AppCompatActivity() {
         NativeBridge.startControlPlane(dataDir, "127.0.0.1:17980")
 
         webView = WebView(this).apply {
+            fitsSystemWindows = true
+            setBackgroundColor(android.graphics.Color.parseColor("#0E0D16"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true

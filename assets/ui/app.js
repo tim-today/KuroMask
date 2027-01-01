@@ -833,6 +833,11 @@
     const manual = state.profiles.filter((x) => !x.profile.automation?.enabled).length;
     $("kpi-total").textContent = String(total);
     $("kpi-running").textContent = String(running);
+    const mobBadge = $("mob-running-badge");
+    if (mobBadge) {
+      mobBadge.textContent = String(running);
+      mobBadge.classList.toggle("hidden", running <= 0);
+    }
     $("kpi-proxied").textContent = String(proxied);
     $("kpi-manual").textContent = String(manual);
     $("btn-stop-all").disabled = running === 0;
@@ -2303,15 +2308,22 @@
             Android edition uses the built-in isolated WebView container paired with KuroMask's Rust Zero-MITM Local Proxy Bridge (HTTP / HTTPS / SOCKS5 / SSH). No desktop Chromium kernel download is required — create a profile and tap Launch directly.
           </div>
         </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" class="btn btn-secondary" id="mob-set-import">${esc(t("btn_import_zip"))}</button>
+          <button type="button" class="btn btn-danger" id="mob-set-stop-all">${esc(t("btn_stop_all"))}</button>
+        </div>
       `;
       const aFooter = `
-        <div></div>
+        <button type="button" class="btn btn-surface" id="mob-set-about">${esc(t("btn_about") || "About")}</button>
         <div class="modal-footer-right">
           <button type="button" class="btn btn-primary" id="m-cancel">${esc(t("btn_close") || "Close")}</button>
         </div>
       `;
       openModal(t("modal_settings_title"), "modal-md", aBody, aFooter);
       $("m-cancel").addEventListener("click", closeModal);
+      $("mob-set-import").addEventListener("click", () => { closeModal(); importZip(); });
+      $("mob-set-stop-all").addEventListener("click", () => { closeModal(); stopAllProfiles(); });
+      $("mob-set-about").addEventListener("click", () => { closeModal(); openAboutModal(); });
       return;
     }
     const body = `
@@ -3857,6 +3869,58 @@
     $("btn-stop-all").addEventListener("click", stopAllProfiles);
     $("btn-import-zip").addEventListener("click", importZip);
     $("btn-new-profile").addEventListener("click", openCreateProfileModal);
+
+    // Mobile-native FAB & Bottom Navigation wiring
+    const mobFab = $("mob-fab-new");
+    if (mobFab) mobFab.addEventListener("click", openCreateProfileModal);
+    const setMobActive = (activeId) => {
+      ["mob-tab-all", "mob-tab-running", "mob-tab-groups", "mob-tab-settings"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("active", id === activeId);
+      });
+    };
+    const mobAll = $("mob-tab-all");
+    if (mobAll) {
+      mobAll.addEventListener("click", () => {
+        state.filterGroup = "";
+        state.onlyRunning = false;
+        state.sidebarOpen = false;
+        state.inspectorOpen = false;
+        setMobActive("mob-tab-all");
+        renderSidebar();
+        renderProfileList();
+        renderInspector();
+      });
+    }
+    const mobRun = $("mob-tab-running");
+    if (mobRun) {
+      mobRun.addEventListener("click", () => {
+        state.filterGroup = "";
+        state.onlyRunning = true;
+        state.sidebarOpen = false;
+        state.inspectorOpen = false;
+        setMobActive("mob-tab-running");
+        renderSidebar();
+        renderProfileList();
+        renderInspector();
+      });
+    }
+    const mobGroups = $("mob-tab-groups");
+    if (mobGroups) {
+      mobGroups.addEventListener("click", () => {
+        state.sidebarOpen = !state.sidebarOpen;
+        setMobActive(state.sidebarOpen ? "mob-tab-groups" : "mob-tab-all");
+        renderSidebar();
+      });
+    }
+    const mobSettings = $("mob-tab-settings");
+    if (mobSettings) {
+      mobSettings.addEventListener("click", () => {
+        state.sidebarOpen = false;
+        renderSidebar();
+        openSettingsModal();
+      });
+    }
 
     $("btn-toggle-sidebar").addEventListener("click", () => {
       state.sidebarOpen = !state.sidebarOpen;
