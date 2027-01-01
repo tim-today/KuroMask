@@ -241,11 +241,47 @@ jobs:
           path: all-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt & latest.json
         run: |
           cd all-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${TAG#v}"
+          BASE_URL="https://github.com/tim-today/KuroMask/releases/download/${TAG}"
+          python3 - <<PY
+          import hashlib, json, os, datetime
+          tag = "${TAG}"
+          ver = "${VER}"
+          base = "${BASE_URL}"
+          targets = {
+              "darwin-aarch64": f"KuroMask-{tag}-macos-arm64.zip",
+              "darwin-x86_64": f"KuroMask-{tag}-macos-x64.zip",
+              "windows-x86_64": f"KuroMask-{tag}-windows-x64.zip",
+              "linux-x86_64": f"KuroMask-{tag}-linux-x64.tar.gz",
+              "android-universal": f"KuroMask-{tag}-android-universal.apk",
+          }
+          platforms = {}
+          for k, fname in targets.items():
+              if os.path.isfile(fname):
+                  h = hashlib.sha256(open(fname, "rb").read()).hexdigest()
+                  platforms[k] = {
+                      "name": fname,
+                      "url": f"{base}/{fname}",
+                      "size": os.path.getsize(fname),
+                      "sha256": h,
+                  }
+          manifest = {
+              "version": ver,
+              "tag": tag,
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "notes": f"KuroMask {tag} hot-update release",
+              "platforms": platforms,
+          }
+          with open("latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print("Generated latest.json:", json.dumps(manifest, indent=2))
+          PY
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

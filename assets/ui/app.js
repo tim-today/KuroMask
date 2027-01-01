@@ -782,7 +782,7 @@
       groupCounts.set(g, (groupCounts.get(g) || 0) + 1);
     }
     const groupsEl = $("sidebar-groups-list");
-    groupsEl.innerHTML = "";
+    groupsEl.replaceChildren();
     Array.from(groupCounts.keys())
       .sort()
       .forEach((g) => {
@@ -799,7 +799,7 @@
       });
 
     const runEl = $("sidebar-running-list");
-    runEl.innerHTML = "";
+    runEl.replaceChildren();
     runningItems.forEach(({ profile: p, status: st }) => {
       const tile = document.createElement("div");
       tile.className = "running-tile";
@@ -891,7 +891,7 @@
       return;
     }
 
-    listEl.innerHTML = "";
+    listEl.replaceChildren();
     items.forEach(({ profile: p, status: st }) => {
       const selected = state.inspectorOpen && p.profile_id === state.selectedId;
       const checked = state.selectedIds.has(p.profile_id);
@@ -938,7 +938,9 @@
             <span class="meta-label">${esc(t("card_env"))}</span>
             <span class="meta-primary">${esc(osTitle)}</span>
             <span class="meta-mono text-info">${
-              p.browser_mode === "system_chrome"
+              state.health?.browser_engine_kind === "android_webview" || typeof window.KuroMaskAndroid !== "undefined"
+                ? `Android Built-in · ${esc(t("commonness"))} ${commonPct}%`
+                : p.browser_mode === "system_chrome"
                 ? "Official Chrome (Cookie/IP Only)"
                 : p.kernel_version
                 ? `C++ Kernel v${esc(p.kernel_version.split(".")[0])} (${esc(p.kernel_version)})`
@@ -2070,20 +2072,24 @@
     }
   }
 
-  /* ==================== MODAL FRAMEWORK ==================== */
+  /* ==================== MODAL FRAMEWORK (Native Top-Layer <dialog>) ==================== */
   function openModal(title, sizeClass, bodyHtml, footerHtml) {
     const dlg = $("modal-dialog");
     dlg.className = "modal-dialog" + (sizeClass ? " " + sizeClass : "");
     $("modal-title").textContent = title;
     $("modal-body").innerHTML = bodyHtml;
     $("modal-footer").innerHTML = footerHtml;
-    $("modal-backdrop").classList.remove("hidden");
+    if (!dlg.open) dlg.showModal();
   }
 
   function closeModal() {
-    $("modal-backdrop").classList.add("hidden");
-    state.editor = null;
-    state.activeModal = null;
+    const dlg = $("modal-dialog");
+    if (dlg.open) {
+      dlg.close();
+    } else {
+      state.editor = null;
+      state.activeModal = null;
+    }
   }
 
   function openAuditModal(title, report) {
@@ -2160,14 +2166,141 @@
     }
   }
 
+  let updatePromptedVersion = "";
   async function checkForAppUpdate(force) {
     try {
       const info = await api(`/api/v1/update/check${force ? "?refresh=true" : ""}`);
       state.updateInfo = info;
       renderUpdateBadge();
+      if (!force && info.has_update && info.latest_version && updatePromptedVersion !== info.latest_version) {
+        updatePromptedVersion = info.latest_version;
+        toast(`New version v${info.latest_version} available — click "↑ Update" to upgrade`, false);
+      }
       return info;
     } catch (_) {
       return null;
+    }
+  }
+
+  function openHotUpdateModal() {
+    const u = state.updateInfo;
+    if (!u || !u.has_update) {
+      openAboutModal();
+      return;
+    }
+    const isDesktopHot = !!u.hot_update_supported && !!(u.download_url || "").trim();
+    const sizeMb = u.asset_size ? `${(u.asset_size / (1024 * 1024)).toFixed(1)} MB` : "—";
+    const notes = (u.release_notes || "").trim() || `KuroMask v${u.latest_version}`;
+
+    const body = `
+      <div class="issue-card" style="border-color:rgba(105,96,252,0.5);background:rgba(105,96,252,0.12);">
+        <div class="issue-head text-primary">↑ ${esc(t("about_update_found"))}: v${esc(u.latest_version)} ${u.published_at ? `(${esc(u.published_at)})` : ""}</div>
+        <div style="font-size:12px;color:var(--on-surface);margin-top:4px;">
+          Current: <strong>v${esc(u.current_version)}</strong> → Latest: <strong>v${esc(u.latest_version)}</strong>
+          ${u.asset_name ? ` · <span class="meta-mono">${esc(u.asset_name)} (${esc(sizeMb)})</span>` : ""}
+        </div>
+      </div>
+
+      <div class="info-box">
+        <div class="info-box-title">Release Notes</div>
+        <pre style="margin:0;white-space:pre-wrap;font-family:var(--font-sans);font-size:12px;color:var(--on-surface-variant);max-height:180px;overflow:auto;">${esc(notes)}</pre>
+        ${u.sha256 ? `<div class="info-box-mono selectable" style="margin-top:6px;">SHA-256: ${esc(u.sha256)}</div>` : ""}
+      </div>
+
+      <div id="upd-progress-card" class="dl-progress-card hidden">
+        <div class="dl-progress-head">
+          <span id="upd-progress-title" class="dl-progress-title">Downloading update...</span>
+          <span id="upd-progress-pct" class="dl-progress-pct">0%</span>
+        </div>
+        <div class="dl-progress-track">
+          <div id="upd-progress-fill" class="dl-progress-fill"></div>
+        </div>
+        <div class="dl-progress-meta">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span id="upd-progress-bytes">0 MB</span>
+            <span id="upd-progress-source" class="dl-progress-source hidden"></span>
+          </div>
+          <div id="upd-progress-speed"></div>
+        </div>
+      </div>
+    `;
+
+    const footer = `
+      <button type="button" class="btn btn-secondary" id="upd-open-web">${esc(t("about_update_go"))}</button>
+      <div class="modal-footer-right">
+        <button type="button" class="btn btn-secondary" id="m-cancel">${esc(t("btn_close"))}</button>
+        ${
+          isDesktopHot
+            ? `<button type="button" class="btn btn-primary" id="upd-install-now">Hot Update &amp; Restart</button>`
+            : ""
+        }
+      </div>
+    `;
+
+    openModal(`Update Available — v${u.latest_version}`, "modal-md", body, footer);
+    $("m-cancel").addEventListener("click", closeModal);
+    $("upd-open-web").addEventListener("click", () => {
+      openExternalUrl(u.release_url || "https://github.com/tim-today/KuroMask/releases");
+    });
+
+    const installBtn = $("upd-install-now");
+    if (installBtn) {
+      installBtn.addEventListener("click", async () => {
+        installBtn.disabled = true;
+        installBtn.textContent = "Updating...";
+        const card = $("upd-progress-card");
+        card.classList.remove("hidden");
+
+        let pollTimer = null;
+        const fmtB = (n) => (!n || n <= 0 ? "0 MB" : `${(n / (1024 * 1024)).toFixed(1)} MB`);
+        const pollOnce = async () => {
+          try {
+            const p = await api("/api/v1/update/progress");
+            const pct = Math.max(0, Math.min(100, Number(p.percent || 0)));
+            $("upd-progress-pct").textContent = `${pct.toFixed(0)}%`;
+            $("upd-progress-fill").style.width = `${pct}%`;
+            const stageMap = {
+              downloading: "Downloading update package...",
+              verifying: "Verifying SHA-256 checksum...",
+              extracting: "Extracting & preparing hot swap...",
+              restarting: "Applying update & restarting KuroMask...",
+              error: `Update failed: ${p.error || "unknown error"}`,
+            };
+            $("upd-progress-title").textContent = stageMap[p.stage] || "Preparing update...";
+            $("upd-progress-bytes").textContent = p.total_bytes
+              ? `${fmtB(p.downloaded_bytes)} / ${fmtB(p.total_bytes)}`
+              : fmtB(p.downloaded_bytes);
+            if (p.source) {
+              $("upd-progress-source").textContent = p.source;
+              $("upd-progress-source").classList.remove("hidden");
+            }
+            if (p.speed_bps > 0 && p.stage === "downloading") {
+              const spd = `${(p.speed_bps / (1024 * 1024)).toFixed(2)} MB/s`;
+              $("upd-progress-speed").textContent = p.eta_sec > 0 ? `${spd} · ETA ${p.eta_sec}s` : spd;
+            } else {
+              $("upd-progress-speed").textContent = "";
+            }
+          } catch (_) {}
+        };
+        pollTimer = setInterval(pollOnce, 300);
+
+        try {
+          await api("/api/v1/update/install", { method: "POST" });
+          clearInterval(pollTimer);
+          $("upd-progress-pct").textContent = "100%";
+          $("upd-progress-fill").style.width = "100%";
+          $("upd-progress-title").textContent = "Restarting with new version...";
+          toast("Update installed! Restarting KuroMask...", false);
+          setTimeout(() => {
+            window.location.reload();
+          }, 2600);
+        } catch (e) {
+          clearInterval(pollTimer);
+          installBtn.disabled = false;
+          installBtn.textContent = "Retry Hot Update";
+          toast(e.message, true);
+        }
+      });
     }
   }
 
@@ -2188,7 +2321,14 @@
             <div class="issue-head text-success">↑ ${esc(t("about_update_found"))}: v${esc(u.latest_version)} ${u.published_at ? `(${esc(u.published_at)})` : ""}</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:4px;">
               <span style="font-size:12px;color:var(--on-surface);">Current: v${esc(u.current_version)} → Latest: v${esc(u.latest_version)}</span>
-              <button type="button" class="btn btn-sm btn-primary" id="about-go-release">${esc(t("about_update_go"))}</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${
+                  u.hot_update_supported && u.download_url
+                    ? `<button type="button" class="btn btn-sm btn-primary" id="about-hot-update">Hot Update &amp; Restart</button>`
+                    : ""
+                }
+                <button type="button" class="btn btn-sm btn-secondary" id="about-go-release">${esc(t("about_update_go"))}</button>
+              </div>
             </div>
           </div>
         `;
@@ -2247,6 +2387,13 @@
     openModal(t("modal_about_title"), "modal-md", body, footer);
 
     const bindReleaseBtn = () => {
+      const hotBtn = $("about-hot-update");
+      if (hotBtn) {
+        hotBtn.addEventListener("click", () => {
+          closeModal();
+          openHotUpdateModal();
+        });
+      }
       const goBtn = $("about-go-release");
       if (goBtn) {
         goBtn.addEventListener("click", () => {
@@ -3143,7 +3290,7 @@
       provider: profileObj.fingerprint_source?.mode || "preset_pool",
       presetId: profileObj.fingerprint_source?.preset_id || state.presets[0]?.preset_id || "",
       targetOsHint: profileObj.os_and_ua?.target_os || "macos",
-      profile: JSON.parse(JSON.stringify(profileObj)),
+      profile: structuredClone(profileObj),
     };
     renderEditorModal();
   }
@@ -3861,8 +4008,7 @@
     $("btn-open-about").addEventListener("click", openAboutModal);
     $("app-version-badge").addEventListener("click", openAboutModal);
     $("badge-update-avail").addEventListener("click", () => {
-      const url = state.updateInfo?.release_url || "https://github.com/tim-today/KuroMask/releases";
-      openExternalUrl(url);
+      openHotUpdateModal();
     });
     $("btn-chromium-status").addEventListener("click", openSettingsModal);
     $("btn-refresh").addEventListener("click", () => refreshData(false));
@@ -3992,14 +4138,21 @@
     $("btn-foot-delete").addEventListener("click", () => openDeleteModal(getSelectedItem()));
 
     $("modal-close").addEventListener("click", closeModal);
-    $("modal-backdrop").addEventListener("click", (e) => {
-      if (e.target === $("modal-backdrop")) closeModal();
+    const modalDlg = $("modal-dialog");
+    modalDlg.addEventListener("close", () => {
+      modalDlg.returnValue = "";
+      state.editor = null;
+      state.activeModal = null;
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("modal-backdrop").classList.contains("hidden")) {
-        closeModal();
-      }
-    });
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (e) => {
+        const r = modalDlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      modalDlg.addEventListener("pointerdown", (e) => { pressedOutside = isOutside(e); });
+      modalDlg.addEventListener("pointerup", (e) => { if (pressedOutside && isOutside(e)) closeModal(); });
+    }
 
     $("fallback-zip-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];

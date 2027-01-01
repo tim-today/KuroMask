@@ -12,3 +12,4 @@ pub mod platform;
 pub mod proxy;
 pub mod runtime;
 pub mod storage;
+pub mod updater;
