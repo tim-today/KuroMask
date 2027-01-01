@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -110,9 +112,18 @@ class BrowserActivity : AppCompatActivity() {
             settings.databaseEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
-            if (userAgent.isNotBlank()) {
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Never apply desktop (macOS/Windows/Linux) User-Agent on Android WebView —
+            // cross-OS UA mismatch triggers immediate Masking & Automation detection on PixelScan.
+            // Keep real Android Chromium UA and only strip "; wv)" marker when needed.
+            val nativeUa = settings.userAgentString ?: ""
+            if (userAgent.isNotBlank() && userAgent.contains("Android", ignoreCase = true)) {
                 settings.userAgentString = userAgent
+            } else if (nativeUa.contains("; wv)")) {
+                settings.userAgentString = nativeUa.replace("; wv)", ")")
             }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -167,11 +178,7 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             "https://$trimmed"
         }
-        if (acceptLanguage.isNotBlank()) {
-            browserWebView.loadUrl(target, mapOf("Accept-Language" to acceptLanguage))
-        } else {
-            browserWebView.loadUrl(target)
-        }
+        browserWebView.loadUrl(target)
     }
 
     override fun onDestroy() {
