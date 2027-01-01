@@ -113,14 +113,10 @@ class BrowserActivity : AppCompatActivity() {
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // Never apply desktop (macOS/Windows/Linux) User-Agent on Android WebView —
-            // cross-OS UA mismatch triggers immediate Masking & Automation detection on PixelScan.
-            // Keep real Android Chromium UA and only strip "; wv)" marker when needed.
-            val nativeUa = settings.userAgentString ?: ""
-            if (userAgent.isNotBlank() && userAgent.contains("Android", ignoreCase = true)) {
+            // Keep 100% native Android WebView User-Agent so HTTP User-Agent and Sec-CH-UA
+            // Client Hints (Android WebView) remain completely consistent without mismatch.
+            if (userAgent.isNotBlank() && userAgent.contains("Android", ignoreCase = true) && userAgent.contains("wv", ignoreCase = true)) {
                 settings.userAgentString = userAgent
-            } else if (nativeUa.contains("; wv)")) {
-                settings.userAgentString = nativeUa.replace("; wv)", ")")
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
